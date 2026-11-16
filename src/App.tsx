@@ -1,22 +1,84 @@
+import { useEffect } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { HashRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/app/AppShell'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { useSessionUser } from '@/features/auth/session'
+import { HabitsPage } from '@/features/habits/HabitsPage'
 import { MorePage } from '@/features/more/MorePage'
 import { ComingSoon } from '@/features/placeholder/ComingSoon'
+import {
+  InboxPage,
+  ProjectPage,
+  ProjectsPage,
+  TodayPage,
+  UpcomingPage,
+} from '@/features/tasks/screens'
+import { TasksLayout } from '@/features/tasks/TasksLayout'
+import { env } from '@/lib/env'
+import { Toaster } from '@/ui/Toaster'
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: 1,
+      // Let requests reach the service worker when offline: it answers reads from its cache.
+      networkMode: 'offlineFirst',
+    },
+  },
+})
+
+function Centered(props: { children: React.ReactNode }) {
+  return (
+    <div className="text-muted flex h-full items-center justify-center p-6 text-center text-sm">
+      {props.children}
+    </div>
+  )
+}
 
 export function App() {
+  const user = useSessionUser()
+  const userId = user?.id
+
+  // Never show one account's cached data to another.
+  useEffect(() => {
+    if (userId === undefined) queryClient.clear()
+  }, [userId])
+
+  if (!env) {
+    return (
+      <Centered>
+        Приложение собрано без настроек Supabase. Заполните .env.local (см. docs/SETUP.md).
+      </Centered>
+    )
+  }
+  if (user === undefined) return <Centered>Загрузка…</Centered>
+  if (user === null) return <LoginPage />
+
   return (
-    <HashRouter>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route index element={<Navigate to="/tasks" replace />} />
-          <Route path="tasks/*" element={<ComingSoon title="Задачи" />} />
-          <Route path="habits" element={<ComingSoon title="Привычки" />} />
-          <Route path="finance" element={<ComingSoon title="Финансы" />} />
-          <Route path="calendar" element={<ComingSoon title="Календарь" />} />
-          <Route path="more" element={<MorePage />} />
-          <Route path="*" element={<Navigate to="/tasks" replace />} />
-        </Route>
-      </Routes>
-    </HashRouter>
+    <QueryClientProvider client={queryClient}>
+      <HashRouter>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route index element={<Navigate to="/tasks/today" replace />} />
+            <Route path="tasks" element={<TasksLayout />}>
+              <Route index element={<Navigate to="today" replace />} />
+              <Route path="today" element={<TodayPage />} />
+              <Route path="inbox" element={<InboxPage />} />
+              <Route path="upcoming" element={<UpcomingPage />} />
+              <Route path="projects" element={<ProjectsPage />} />
+              <Route path="project/:id" element={<ProjectPage />} />
+            </Route>
+            <Route path="habits" element={<HabitsPage />} />
+            <Route path="finance" element={<ComingSoon title="Финансы" />} />
+            <Route path="calendar" element={<ComingSoon title="Календарь" />} />
+            <Route path="more" element={<MorePage email={user.email} />} />
+            <Route path="*" element={<Navigate to="/tasks/today" replace />} />
+          </Route>
+        </Routes>
+      </HashRouter>
+      <Toaster />
+    </QueryClientProvider>
   )
 }
