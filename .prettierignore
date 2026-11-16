@@ -1,0 +1,9 @@
+dist
+dev-dist
+node_modules
+private
+package-lock.json
+src/data/database.types.ts
+public
+*.md
+supabase/.temp
