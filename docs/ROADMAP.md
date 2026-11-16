@@ -1,0 +1,24 @@
+# Roadmap
+
+Remaining work, split by the model that should do it. Every task ends with `npm run lint && npm run build` green, `HANDOFF.md` updated, one conventional commit. Follow the patterns in `CLAUDE.md`.
+
+## Opus-level (design-heavy, risky)
+
+1. **Recurrence engine.** Replace `src/lib/recurrence.ts` with full RRULE support (BYMONTHDAY, last day of month, COUNT/UNTIL, "every N days after completion"), plus a custom-rule editor in the task sheet. Accept: unit-style checks for month-end and DST-free date math; existing presets keep working; `complete_task` contract unchanged.
+2. **Import scripts** (Node, run locally, read from `private/`): Todoist CSV → projects/sections/tasks/labels; `private/SEED_habits_goals.yaml` → habits, month plan, monthly goals + criteria, annual goals, `habit_rules`; Google Sheets xlsx → `habit_logs` history. Accept: idempotent re-run, dry-run flag, nothing from `private/` committed, counts printed.
+3. **Habit analytics SQL, part 2.** Weekly rating (strong / medium / minimal days against `habit_rules.week_target`), "two weak days in a row" warning, criteria progress from linked habits. Accept: SQL functions with `security invoker`, covered in `rls_check.sql`, numbers match a hand-checked month.
+4. **Reminders delivery.** Web Push subscription flow (VAPID), Edge Function sender, pg_cron every minute over `reminders`, optional Telegram channel; reminders created from task due time, events and recurring payments. Accept: push arrives on an installed phone PWA; `sent_at` set once; grants for `service_role` added explicitly.
+5. **Offline write queue.** Persist mutations (TanStack Query persistence or a custom queue in IndexedDB) and replay on reconnect with conflict rule "last write wins by `updated_at`". Accept: create/complete a task in airplane mode, it syncs after reconnect without duplicates.
+6. **Timezone from settings.** Replace the `APP_TZ` constant with `user_settings.timezone`; sync theme and week start with `user_settings`. Accept: changing timezone in settings moves "today" correctly.
+
+## Sonnet-level (pattern copying)
+
+1. **Tasks polish.** Subtasks in the sheet, rename/delete/reorder sections and projects, project color, label manager, completed-tasks report from `task_completions`, saved filters, sidebar project list on desktop. Accept: each action optimistic with rollback.
+2. **Habits UI.** Edit/archive habit (emoji, core, min minutes, kind), minutes + note per cell (long press), per-habit month total column, area chart of completed per day, notes and "top 3 tasks" (`month_plans`), monthly goals checklist with criteria and "copy from previous month" (`copy_monthly_goals`), yearly overview (`habit_year_overview`), annual goals screen. Accept: all figures come from SQL functions.
+3. **Finance UI** per the spec in `BRIEF.md` section 3: home with Расходы/Доходы tabs, period switch, donut by category, account picker with "Итого" and hide-balance toggle, add-operation sheet with calculator, accounts with transfers, categories, tags, recurring payments. Accept: amounts stored as minor units, balances read from `account_balances`, transfers respect the CHECK constraint.
+4. **Calendar.** Month / week / day views of `events` plus tasks with due dates, tap to add, "important" marker. Accept: works at phone width, no horizontal page scroll.
+5. **Charts.** Pick one small chart library (or inline SVG) and use it for habits and finance. Accept: readable in dark and light themes.
+6. **Settings screen** backed by `user_settings`: currency, week start, hide balances, habit rules.
+7. **JSON export / backup** of all tables to a downloadable file; import of the same file.
+8. **Empty / error / offline states** review on every screen; offline banner.
+9. **Generated types.** Replace `src/data/database.types.ts` with `npm run db:types` output once the CLI is linked; fix any type drift.
