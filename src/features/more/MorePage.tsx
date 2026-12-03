@@ -1,6 +1,10 @@
-import { LogOut } from 'lucide-react'
+import { useState } from 'react'
+import { Download, LogOut } from 'lucide-react'
 import { signOut } from '@/data/auth'
+import { exportAllData } from '@/data/export'
 import { cn } from '@/lib/cn'
+import { todayISO } from '@/lib/dates'
+import { saveTextFile } from '@/lib/download'
 import { setTheme, useTheme, type Theme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { Button } from '@/ui/controls'
@@ -14,6 +18,26 @@ const THEMES: Array<{ value: Theme; label: string }> = [
 
 export function MorePage(props: { email: string }) {
   const theme = useTheme()
+  const [exporting, setExporting] = useState(false)
+
+  async function exportData() {
+    setExporting(true)
+    try {
+      const data = await exportAllData()
+      const total = Object.values(data.counts).reduce((sum, n) => sum + n, 0)
+      const saved = await saveTextFile(
+        `life-os-${todayISO()}.json`,
+        JSON.stringify(data, null, 2),
+        'application/json',
+      )
+      if (saved) toast(`Экспорт готов: ${total} записей`)
+    } catch {
+      toast('Не удалось выгрузить данные. Проверьте соединение и повторите.', { tone: 'error' })
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <Page title="Ещё">
       <section className="border-line bg-surface rounded-lg border p-3">
@@ -32,6 +56,18 @@ export function MorePage(props: { email: string }) {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="border-line bg-surface mt-3 flex items-center justify-between gap-3 rounded-lg border p-3">
+        <div className="min-w-0">
+          <div className="text-muted text-xs">Данные</div>
+          <div className="text-muted text-xs">
+            Все задачи, привычки, цели и финансы одним JSON-файлом. Без паролей и ключей.
+          </div>
+        </div>
+        <Button className="shrink-0" onClick={exportData} disabled={exporting}>
+          <Download size={16} /> {exporting ? 'Выгрузка…' : 'Экспорт'}
+        </Button>
       </section>
 
       <section className="border-line bg-surface mt-3 flex items-center justify-between rounded-lg border p-3">

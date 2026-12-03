@@ -62,3 +62,6 @@ One line each. Append, do not rewrite history.
 - Import scripts and SQL with personal data live only in gitignored `private/`; writes went through Supabase MCP `execute_sql` (DO blocks, `user_id` taken from the single row in `auth.users`), no service-role key. Each table was verified by row count and an md5 checksum against the dry run.
 - `projects.description` added (Todoist projects carry one). `habit_rules` holds `rules_text` and `focus_text` arrays shown read-only on the habits screen.
 - Todoist recurrences mapped to the RRULE subset; ambiguous ones were set to `FREQ=MONTHLY`. Task times are Moscow wall-clock time; reminders are stored but not delivered until push lands (Phase 2).
+
+## JSON export (2026-12-03)
+- «Ещё» → «Экспорт» downloads one `life-os-YYYY-MM-DD.json` (`src/data/export.ts`): every user table read through the owner's session in pages of 1000, plus row counts. `push_subscriptions` (device endpoints and push keys), `user_id` and `user_settings.telegram_chat_id` are left out, so the file has no secrets. On phones the file goes through the share sheet ("Save to Files"), elsewhere a normal download.
