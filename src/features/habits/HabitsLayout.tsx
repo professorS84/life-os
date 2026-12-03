@@ -12,7 +12,7 @@ export function HabitsLayout() {
   return (
     <>
       <div className="bg-bg/95 border-line sticky top-0 z-20 border-b backdrop-blur">
-        <div className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-3 py-2 md:px-7">
+        <div className="gutter-strip mx-auto flex max-w-3xl gap-1 overflow-x-auto py-2">
           {TABS.map((tab) => (
             <NavLink
               key={tab.to}

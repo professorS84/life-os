@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 /** Standard screen frame: title row + centered content column. */
 export function Page(props: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-24 md:px-8 md:pt-8">
+    <div className="gutter-x mx-auto w-full max-w-3xl pt-4 pb-24 md:pt-8">
       <header className="mb-3 flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold tracking-tight">{props.title}</h1>
         <div className="flex items-center gap-1">{props.actions}</div>

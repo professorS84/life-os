@@ -94,7 +94,7 @@ function MonthGrid(props: {
       {habits.length === 0 ? (
         <Empty>В этом месяце привычек нет. Добавьте первую ниже.</Empty>
       ) : (
-        <div className="border-line -mx-4 overflow-x-auto border-y md:mx-0 md:rounded-lg md:border-x">
+        <div className="border-line gutter-bleed overflow-x-auto border-y md:mx-0 md:rounded-lg md:border-x">
           <table className="border-separate border-spacing-0 text-xs">
             <thead>
               <tr>
