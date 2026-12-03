@@ -1,5 +1,5 @@
 import { supabase, unwrap } from './client'
-import type { Row, UpdateRow } from './database.types'
+import type { Row, UpdateRow } from './rows'
 
 export type Project = Row<'projects'>
 export type Section = Row<'sections'>

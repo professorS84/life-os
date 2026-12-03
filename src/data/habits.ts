@@ -1,5 +1,6 @@
 import { supabase, unwrap } from './client'
-import type { Database, Row } from './database.types'
+import type { Database } from './database.types'
+import type { Row } from './rows'
 
 type Fn = Database['public']['Functions']
 
