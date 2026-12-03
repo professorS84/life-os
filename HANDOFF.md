@@ -1,13 +1,13 @@
 # Handoff
 
-Updated: 2026-12-03, after the post-deploy fixes (see "Post-deploy fixes"). Original build: 2026-11-16 (milestones M1 to M6).
+Updated: 2026-12-03, after the habits UI (M7, see "Habits UI (M7)"). Original build: 2026-11-16 (milestones M1 to M6).
 
 ## State
 
 - `npm run lint && npm run build`: green.
 - Supabase project `life-os` (ref `pqhadixylpcyuftnnczg`, eu-central-1): 5 migrations applied, versions equal to the file names in `supabase/migrations/`. `supabase/tests/rls_check.sql` passed. No users exist yet.
 - Git: `main`, remote `origin` = public GitHub repo `professorS84/life-os` (Pages deploy). Nothing from `private/` or `.env*` is tracked (`.env.example` only).
-- Supabase: 7 migrations applied (last: `20261203140318_keepalive_ping`).
+- Supabase: 8 migrations applied (last: `20261203160558_habit_month_totals_percent`). `rls_check.sql` passed after it.
 
 ## Done
 
@@ -17,6 +17,7 @@ Updated: 2026-12-03, after the post-deploy fixes (see "Post-deploy fixes"). Orig
 - **M4** Auth: login screen, session guard, sign-out (Ещё tab).
 - **M5** Tasks reference slice: Today (overdue + "Перенести на сегодня"), Inbox with sections, Upcoming (week strip), projects list and project view, quick add (`p1`..`p4` suffix), task sheet (priority, date chips, date/time, recurrence presets, labels, project/section, delete), complete with undo, recurring tasks advance.
 - **M6** Habits month grid: toggle cells, day % row with productive-day highlight, month KPIs, add habit.
+- **M7** Habits UI: month chart, per-habit month %, day rules / focus panel, habit edit sheet, monthly goals tab (details below).
 
 ## Not verified
 
@@ -39,7 +40,7 @@ Updated: 2026-12-03, after the post-deploy fixes (see "Post-deploy fixes"). Orig
 
 ## Next step
 
-Follow `docs/ROADMAP.md`. Suggested order: smoke-test signed-in screens → import scripts (Opus) → habits UI (Sonnet) → finance UI (Sonnet).
+Follow `docs/ROADMAP.md`. Suggested order: smoke-test signed-in screens (habits tracker and goals tab first, after the import) → finance UI (Sonnet).
 
 ## Post-deploy fixes (2026-12-03)
 
@@ -71,4 +72,20 @@ Done, each one commit, lint + build green after each:
 - `public.ping()` (migration `20261203140318_keepalive_ping.sql`) and `.github/workflows/keepalive.yml` (cron every 3 days at 06:17 UTC + manual `workflow_dispatch`) call `POST /rest/v1/rpc/ping` with the publishable key from the secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
 - **TODO ~2 days after the push: open GitHub → Actions → "Supabase keep-alive" and confirm a run happened and is green.** If no run appeared, start one with "Run workflow" and read the log.
 - **GitHub disables scheduled workflows in a public repository after 60 days without repository activity** (commits, issues, PRs). Then the cron stops silently and the project can pause. Fix: push any commit or re-enable the workflow in the Actions tab. Worth a calendar reminder around day 50.
+
+## Habits UI (M7, 2026-12-03)
+
+Module `src/features/habits/`, tabs «Трекер» (`/habits`) and «Цели месяца» (`/habits/goals`). The selected month is the URL parameter `?m=YYYY-MM-01` and is shared by both tabs.
+
+- **Month chart** (`MonthChart.tsx`, CSS bars, no library): one bar per day = `habit_month_days.percent`; accent bar = productive day; dashed line = `habit_rules.productive_min_percent` (default 50). Next to it: month % and marks done / possible (`habit_month_summary`), productive days so far, same month last year.
+- **Per-habit %** column, pinned to the right edge of the grid: `habit_month_totals.percent` = done marks / days the habit is active in the month (`started_on <= day < archived_on`), computed in SQL (migration `habit_month_totals_percent`, new columns `active_days`, `percent`; only logs on active days count). Accent when ≥ the threshold. The «% за день» row ends with the month %.
+- **Rules panel** (`HabitRules.tsx`): «Правила дня» = `habit_rules.rules_text`, «Фокус» = `habit_rules.focus_text`. Read-only; each block is hidden when its key is missing or empty (`src/data/settings.ts`).
+- **Habit sheet** (`HabitSheet.tsx`, tap the habit name): name, emoji, Делать / Избегать, key (core) habit, min minutes, start date, «Больше не отслеживать» (sets `archived_on`, keeps history) / «Вернуть», delete with confirm (deletes logs too). Writes on blur / change, no Save button.
+- **Monthly goals** (`GoalsPage.tsx`, `GoalSheet.tsx`, `src/data/goals.ts`): goal cards with done toggle, description with preserved line breaks (long text clamps to 6 lines with «Показать полностью»), focus, done rule, criteria. Criterion without target = checkbox (`manual_count` 0/1); with target = counter with −/+; linked to a habit = read-only count from `habit_month_totals.done_count`. Sheet edits everything on blur, adds/deletes criteria, deletes the goal. «Скопировать цели с прошлого месяца» calls `copy_monthly_goals` (asks first if the month already has goals, since the RPC appends).
+
+### Not verified
+
+- **Not run in a browser.** The built-in preview browser refused to open the dev server on localhost (same as the first session), and shell requests to the local port failed too. Lint, typecheck and build are green; the new SQL was checked on the live data read-only under the owner's identity (per-habit percent matches done / active days) and by `rls_check.sql`.
+- At the time of this change the import had not run yet (2 habits, no goals, `rules_text` empty), so the chart, goals tab and rules panel were not seen with real data.
+- To check: `npm run dev`, sign in, open Привычки: chart and % column, tap a habit name (edit, archive, return), switch months, open «Цели месяца»: add a goal and criteria, toggle done, copy from the previous month, a multi-line description.
 
