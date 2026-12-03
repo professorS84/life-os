@@ -479,6 +479,7 @@ export type Database = {
           archived: boolean
           color: string | null
           created_at: string
+          description: string
           icon: string | null
           id: string
           is_inbox: boolean
@@ -493,6 +494,7 @@ export type Database = {
           archived?: boolean
           color?: string | null
           created_at?: string
+          description?: string
           icon?: string | null
           id?: string
           is_inbox?: boolean
@@ -506,6 +508,7 @@ export type Database = {
           archived?: boolean
           color?: string | null
           created_at?: string
+          description?: string
           icon?: string | null
           id?: string
           is_inbox?: boolean

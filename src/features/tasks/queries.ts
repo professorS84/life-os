@@ -148,6 +148,7 @@ export function useCreateProject() {
       {
         user_id: '',
         parent_id: null,
+        description: '',
         color: null,
         icon: null,
         sort: 0,
