@@ -67,6 +67,13 @@ body,
   height: 100%;
 }
 
+/* iOS: 100% can be taller than the visible area in standalone mode; dvh follows it. */
+@supports (height: 100dvh) {
+  #root {
+    height: 100dvh;
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--fg);

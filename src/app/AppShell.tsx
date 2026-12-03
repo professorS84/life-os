@@ -26,8 +26,8 @@ export function AppShell() {
         ))}
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <main className="pt-safe min-h-0 flex-1 overflow-y-auto">
+      <div className="pt-safe flex min-h-0 min-w-0 flex-1 flex-col">
+        <main className="min-h-0 flex-1 overflow-y-auto">
           <Outlet />
         </main>
         <nav className="border-line bg-surface pb-safe flex shrink-0 border-t md:hidden">
