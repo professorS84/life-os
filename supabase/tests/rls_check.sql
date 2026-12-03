@@ -8,7 +8,10 @@ declare
   v_inbox uuid;
   v_task uuid;
   v_account uuid;
+  v_habit uuid;
   n integer;
+  m integer;
+  p numeric;
 begin
   insert into auth.users (id, email) values (a, 'rls-a-' || a || '@test.invalid'), (b, 'rls-b-' || b || '@test.invalid');
 
@@ -26,6 +29,12 @@ begin
   insert into public.accounts (name) values ('rls test') returning id into v_account;
   select count(*) into n from public.habit_month_days(date '2026-11-01');
   assert n = 30, 'habit_month_days must return one row per day, got ' || n;
+  -- Per-habit percent: active from the 21st of November = 10 active days, 2 logs (one before the start is ignored).
+  insert into public.habits (id, name, started_on) values (gen_random_uuid(), 'rls test', date '2026-11-21') returning id into v_habit;
+  insert into public.habit_logs (habit_id, log_date) values
+    (v_habit, date '2026-11-20'), (v_habit, date '2026-11-21'), (v_habit, date '2026-11-30');
+  select t.active_days, t.done_count, t.percent into n, m, p from public.habit_month_totals(date '2026-11-01') t where t.habit_id = v_habit;
+  assert n = 10 and m = 2 and p = 20, format('habit_month_totals: expected 10 days, 2 done, 20%%, got %s, %s, %s', n, m, p);
 
   -- User B: cannot read, change or impersonate A.
   perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);

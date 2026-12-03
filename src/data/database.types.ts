@@ -1171,9 +1171,11 @@ export type Database = {
       habit_month_totals: {
         Args: { p_month: string }
         Returns: {
+          active_days: number
           done_count: number
           habit_id: string
           minutes_total: number
+          percent: number
         }[]
       }
       habit_year_overview: {
