@@ -4,6 +4,8 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/app/AppShell'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { useSessionUser } from '@/features/auth/session'
+import { GoalsPage } from '@/features/habits/GoalsPage'
+import { HabitsLayout } from '@/features/habits/HabitsLayout'
 import { HabitsPage } from '@/features/habits/HabitsPage'
 import { MorePage } from '@/features/more/MorePage'
 import { ComingSoon } from '@/features/placeholder/ComingSoon'
@@ -70,7 +72,10 @@ export function App() {
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="project/:id" element={<ProjectPage />} />
             </Route>
-            <Route path="habits" element={<HabitsPage />} />
+            <Route path="habits" element={<HabitsLayout />}>
+              <Route index element={<HabitsPage />} />
+              <Route path="goals" element={<GoalsPage />} />
+            </Route>
             <Route path="finance" element={<ComingSoon title="Финансы" />} />
             <Route path="calendar" element={<ComingSoon title="Календарь" />} />
             <Route path="more" element={<MorePage email={user.email} />} />

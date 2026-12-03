@@ -1,53 +1,27 @@
 import { useState, type FormEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import type { Habit, HabitMonth } from '@/data/habits'
 import { cn } from '@/lib/cn'
-import {
-  addDays,
-  addMonths,
-  daysInMonth,
-  formatMonth,
-  startOfMonth,
-  useToday,
-  weekdayIndex,
-  type ISODate,
-} from '@/lib/dates'
-import { Button } from '@/ui/controls'
+import { addDays, daysInMonth, useToday, weekdayIndex, type ISODate } from '@/lib/dates'
 import { Empty, ErrorState, Loading, Page } from '@/ui/Page'
-import { useCreateHabit, useHabitMonth, useSetHabitLog } from './queries'
+import { HabitRulesPanel } from './HabitRules'
+import { HabitSheet } from './HabitSheet'
+import { MonthChart } from './MonthChart'
+import { MonthSwitcher, useMonthParam } from './month'
+import { useCreateHabit, useHabitMonth, useHabitRules, useSetHabitLog } from './queries'
 
 const isActive = (habit: Habit, day: ISODate) =>
   habit.started_on <= day && (habit.archived_on === null || habit.archived_on > day)
 
-function Kpi(props: { label: string; value: string }) {
-  return (
-    <div className="border-line bg-surface rounded-lg border px-3 py-2">
-      <div className="text-muted text-[11px]">{props.label}</div>
-      <div className="text-lg font-semibold tabular-nums">{props.value}</div>
-    </div>
-  )
-}
-
 export function HabitsPage() {
   const today = useToday()
-  const [month, setMonth] = useState(() => startOfMonth(today))
+  const [month, setMonth] = useMonthParam()
   const query = useHabitMonth(month)
+  const rules = useHabitRules().data
 
   return (
-    <Page
-      title="Привычки"
-      actions={
-        <>
-          <Button aria-label="Предыдущий месяц" onClick={() => setMonth(addMonths(month, -1))}>
-            <ChevronLeft size={18} />
-          </Button>
-          <span className="text-muted w-28 text-center text-sm">{formatMonth(month)}</span>
-          <Button aria-label="Следующий месяц" onClick={() => setMonth(addMonths(month, 1))}>
-            <ChevronRight size={18} />
-          </Button>
-        </>
-      }
-    >
+    <Page title="Привычки" actions={<MonthSwitcher month={month} onChange={setMonth} />}>
+      <HabitRulesPanel rules={rules} />
       {query.data ? (
         <>
           {/* Cached data stays on screen when a refresh fails or the device is offline. */}
@@ -59,7 +33,18 @@ export function HabitsPage() {
               </button>
             </div>
           )}
-          <MonthGrid month={month} today={today} data={query.data} />
+          <MonthChart
+            days={query.data.days}
+            summary={query.data.summary}
+            today={today}
+            minPercent={rules?.productiveMinPercent ?? 50}
+          />
+          <MonthGrid
+            month={month}
+            today={today}
+            data={query.data}
+            minPercent={rules?.productiveMinPercent ?? 50}
+          />
         </>
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
@@ -73,14 +58,21 @@ export function HabitsPage() {
   )
 }
 
-function MonthGrid({ month, today, data }: { month: ISODate; today: ISODate; data: HabitMonth }) {
+function MonthGrid(props: {
+  month: ISODate
+  today: ISODate
+  data: HabitMonth
+  minPercent: number
+}) {
+  const { month, today, data, minPercent } = props
   const [name, setName] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
   const setLog = useSetHabitLog(month)
   const createHabit = useCreateHabit(month)
   const days = Array.from({ length: daysInMonth(month) }, (_, i) => addDays(month, i))
   const habits = data.habits.filter((h) => days.some((d) => isActive(h, d)))
   const done = new Set(data.logs.filter((l) => l.done).map((l) => `${l.habit_id}|${l.log_date}`))
-  const { summary } = data
+  const totals = new Map(data.totals.map((t) => [t.habit_id, t]))
 
   function addHabit(event: FormEvent) {
     event.preventDefault()
@@ -94,26 +86,11 @@ function MonthGrid({ month, today, data }: { month: ISODate; today: ISODate; dat
     setName('')
   }
 
+  // Right-hand column: month percent per habit, pinned so it stays visible while the days scroll.
+  const totalCell = 'bg-bg border-line sticky right-0 z-10 w-12 min-w-12 border-t border-l px-1.5'
+
   return (
     <>
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Kpi label="Привычек" value={String(summary?.habit_count ?? 0)} />
-        <Kpi
-          label="Выполнено"
-          value={`${summary?.done_count ?? 0} / ${summary?.possible_count ?? 0}`}
-        />
-        <Kpi label="Прогресс месяца" value={`${Math.round(summary?.percent ?? 0)}%`} />
-        <Kpi
-          label="Год назад"
-          value={
-            summary?.prev_year_percent == null ? '—' : `${Math.round(summary.prev_year_percent)}%`
-          }
-        />
-      </div>
-      <div className="bg-raised mb-4 h-1.5 overflow-hidden rounded-full">
-        <div className="bg-accent h-full" style={{ width: `${summary?.percent ?? 0}%` }} />
-      </div>
-
       {habits.length === 0 ? (
         <Empty>В этом месяце привычек нет. Добавьте первую ниже.</Empty>
       ) : (
@@ -137,46 +114,70 @@ function MonthGrid({ month, today, data }: { month: ISODate; today: ISODate; dat
                     {Number(day.slice(8))}
                   </th>
                 ))}
+                <th
+                  className="bg-bg border-line text-muted sticky right-0 z-10 w-12 min-w-12 border-l px-1.5 py-1.5 font-medium"
+                  title="Процент выполнения за месяц: отметки / дни, когда привычка активна"
+                >
+                  %
+                </th>
               </tr>
             </thead>
             <tbody>
-              {habits.map((habit) => (
-                <tr key={habit.id}>
-                  <td className="bg-bg border-line sticky left-0 z-10 w-40 min-w-40 border-t px-3 py-1 leading-tight break-words">
-                    {habit.emoji} {habit.name}
-                    {habit.is_core && <span className="text-accent"> •</span>}
-                  </td>
-                  {days.map((day) => {
-                    const checked = done.has(`${habit.id}|${day}`)
-                    const enabled = isActive(habit, day) && day <= today
-                    return (
-                      <td
-                        key={day}
-                        className={cn(
-                          'border-line border-t p-0.5',
-                          weekdayIndex(day) === 0 && 'border-l',
-                        )}
+              {habits.map((habit) => {
+                const total = totals.get(habit.id)
+                return (
+                  <tr key={habit.id}>
+                    <td className="bg-bg border-line sticky left-0 z-10 w-40 min-w-40 border-t p-0">
+                      <button
+                        onClick={() => setOpenId(habit.id)}
+                        className="hover:bg-raised w-full px-3 py-1 text-left leading-tight break-words"
                       >
-                        <button
-                          disabled={!enabled}
-                          aria-label={`${habit.name}, ${day}`}
-                          aria-pressed={checked}
-                          onClick={() =>
-                            setLog.mutate({ habit_id: habit.id, log_date: day, done: !checked })
-                          }
+                        {habit.emoji} {habit.name}
+                        {habit.is_core && <span className="text-accent"> •</span>}
+                      </button>
+                    </td>
+                    {days.map((day) => {
+                      const checked = done.has(`${habit.id}|${day}`)
+                      const enabled = isActive(habit, day) && day <= today
+                      return (
+                        <td
+                          key={day}
                           className={cn(
-                            'flex size-6 items-center justify-center rounded',
-                            checked ? 'bg-accent text-accent-fg' : 'bg-raised',
-                            !enabled && 'opacity-30',
+                            'border-line border-t p-0.5',
+                            weekdayIndex(day) === 0 && 'border-l',
                           )}
                         >
-                          {checked && <Check size={14} strokeWidth={3} />}
-                        </button>
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
+                          <button
+                            disabled={!enabled}
+                            aria-label={`${habit.name}, ${day}`}
+                            aria-pressed={checked}
+                            onClick={() =>
+                              setLog.mutate({ habit_id: habit.id, log_date: day, done: !checked })
+                            }
+                            className={cn(
+                              'flex size-6 items-center justify-center rounded',
+                              checked ? 'bg-accent text-accent-fg' : 'bg-raised',
+                              !enabled && 'opacity-30',
+                            )}
+                          >
+                            {checked && <Check size={14} strokeWidth={3} />}
+                          </button>
+                        </td>
+                      )
+                    })}
+                    <td
+                      className={cn(
+                        totalCell,
+                        'text-right font-medium tabular-nums',
+                        total && total.percent >= minPercent ? 'text-accent' : 'text-muted',
+                      )}
+                      title={total ? `${total.done_count} из ${total.active_days} дн.` : undefined}
+                    >
+                      {total ? `${Math.round(total.percent)}%` : '—'}
+                    </td>
+                  </tr>
+                )
+              })}
               <tr>
                 <td className="bg-bg border-line text-muted sticky left-0 z-10 border-t px-3 py-1.5">
                   % за день
@@ -193,20 +194,30 @@ function MonthGrid({ month, today, data }: { month: ISODate; today: ISODate; dat
                     {stat.day <= today ? Math.round(stat.percent) : ''}
                   </td>
                 ))}
+                <td className={cn(totalCell, 'text-fg text-right font-semibold tabular-nums')}>
+                  {Math.round(data.summary?.percent ?? 0)}%
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
       )}
 
-      <form onSubmit={addHabit} className="mt-4">
+      <form onSubmit={addHabit} className="text-muted mt-3 flex items-center gap-3 py-2">
+        <Plus size={18} className="text-accent shrink-0" />
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="+ Новая привычка"
-          className="placeholder:text-faint w-full bg-transparent outline-none"
+          placeholder="Новая привычка"
+          enterKeyHint="done"
+          className="text-fg placeholder:text-faint min-w-0 flex-1 bg-transparent outline-none"
         />
       </form>
+      <p className="text-faint text-xs">
+        Нажмите на название привычки, чтобы изменить или удалить её.
+      </p>
+
+      <HabitSheet month={month} habitId={openId} onClose={() => setOpenId(null)} />
     </>
   )
 }
