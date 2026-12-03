@@ -39,12 +39,12 @@ function Centered(props: { children: React.ReactNode }) {
 
 export function App() {
   const user = useSessionUser()
-  const userId = user?.id
 
-  // Never show one account's cached data to another.
+  // Sign-out empties the in-memory query cache; never show one account's data to another.
+  // (The service-worker cache `supabase-rest` is cleared in src/data/auth.ts.)
   useEffect(() => {
-    if (userId === undefined) queryClient.clear()
-  }, [userId])
+    if (user === null) queryClient.clear()
+  }, [user])
 
   if (!env) {
     return (
