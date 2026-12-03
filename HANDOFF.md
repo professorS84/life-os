@@ -39,3 +39,10 @@ Updated: 2026-11-16, after the first session (milestones M1 to M6).
 ## Next step
 
 Follow `docs/ROADMAP.md`. Suggested order: smoke-test signed-in screens → import scripts (Opus) → habits UI (Sonnet) → finance UI (Sonnet).
+
+## Keep-alive (Supabase Free pause)
+
+- `public.ping()` (migration `20261203140318_keepalive_ping.sql`) and `.github/workflows/keepalive.yml` (cron every 3 days at 06:17 UTC + manual `workflow_dispatch`) call `POST /rest/v1/rpc/ping` with the publishable key from the secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
+- **TODO ~2 days after the push: open GitHub → Actions → "Supabase keep-alive" and confirm a run happened and is green.** If no run appeared, start one with "Run workflow" and read the log.
+- **GitHub disables scheduled workflows in a public repository after 60 days without repository activity** (commits, issues, PRs). Then the cron stops silently and the project can pause. Fix: push any commit or re-enable the workflow in the Actions tab. Worth a calendar reminder around day 50.
+

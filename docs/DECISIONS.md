@@ -41,3 +41,9 @@ One line each. Append, do not rewrite history.
 ## Process
 - `gh` was not authenticated in the first session, so no GitHub repo was created. Commands are in `docs/SETUP.md`.
 - Migrations were applied through the Supabase MCP; file names carry the versions reported by `list_migrations`.
+- `public.ping()` is the single function executable by `anon` (owner's explicit request, keep-alive). It is `security invoker`, reads no tables and returns only `now()`.
+- `public.rls_auto_enable()` (created by the project's automatic-RLS setting) has EXECUTE revoked from public, anon and authenticated.
+- `database.types.ts` is now generated (Supabase MCP `generate_typescript_types` or `npm run db:types`); never edit it by hand. Shorthand helpers `Row/InsertRow/UpdateRow` live in `src/data/rows.ts`.
+- Supabase requests have a 15 s timeout (`src/data/client.ts`) so a stalled mobile connection fails instead of loading forever.
+- Sign-out clears the TanStack Query cache (`App.tsx`) and the service-worker cache `supabase-rest` (`src/data/auth.ts`, also on any `SIGNED_OUT` event).
+
