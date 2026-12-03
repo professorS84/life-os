@@ -107,7 +107,7 @@ function MonthGrid({ month, today, data }: { month: ISODate; today: ISODate; dat
           <table className="border-separate border-spacing-0 text-xs">
             <thead>
               <tr>
-                <th className="bg-bg sticky left-0 z-10 min-w-36 px-3 py-1.5 text-left font-medium">
+                <th className="bg-bg sticky left-0 z-10 w-40 min-w-40 px-3 py-1.5 text-left font-medium">
                   Привычка
                 </th>
                 {days.map((day) => (
@@ -128,7 +128,7 @@ function MonthGrid({ month, today, data }: { month: ISODate; today: ISODate; dat
             <tbody>
               {habits.map((habit) => (
                 <tr key={habit.id}>
-                  <td className="bg-bg border-line sticky left-0 z-10 max-w-44 truncate border-t px-3 py-1">
+                  <td className="bg-bg border-line sticky left-0 z-10 w-40 min-w-40 border-t px-3 py-1 leading-tight break-words">
                     {habit.emoji} {habit.name}
                     {habit.is_core && <span className="text-accent"> •</span>}
                   </td>
