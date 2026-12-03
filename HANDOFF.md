@@ -104,3 +104,10 @@ One-off import of the owner's data (habit tracker xlsx, YAML seed, Todoist CSV).
 - Привычки: month chart and % column for several months; the first months have empty rows for habits that did not exist yet; rules and focus blocks are visible.
 - Цели месяца: goals for 2026-01..2026-11, long descriptions keep their line breaks; the latest month has criteria.
 - Задачи: projects, Inbox sections, recurring tasks move to the next date when completed.
+
+## Follow-ups (2026-12-03, evening)
+
+- **JSON export**: «Ещё» → «Экспорт» (`src/data/export.ts`, `src/lib/download.ts`). No secrets: `push_subscriptions`, `user_id`, `telegram_chat_id` are left out. Not run against live data yet; try it on the phone (share sheet → Save to Files).
+- **Side gutter**: `--gutter` (24px, 32px from `md`, at least the left/right safe-area) in `src/index.css`, used by `Page`, the tab strips and the habit grid. Touch devices get 16px inputs so iOS does not zoom on focus. The regression could not be reproduced (Chromium showed 16px, never changed in git); the zoom is the likely cause. **Check on the iPhone**: gutters on Tasks and Habits, no zoom after tapping the add field.
+- `tsconfig.tsbuildinfo` is untracked and ignored.
+- Data: `habits.started_on` set to the first sheet month for three habits: Осознанность и самоконтроль 2026-03-01, Изучение мира 2026-02-01, Общение с близкими 2026-03-01 (the other 16 stay 2026-01-01). No log lies before its habit start; 3143 marks unchanged.
