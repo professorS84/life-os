@@ -54,3 +54,11 @@ One line each. Append, do not rewrite history.
 - `database.types.ts` is now generated (Supabase MCP `generate_typescript_types` or `npm run db:types`); never edit it by hand. Shorthand helpers `Row/InsertRow/UpdateRow` live in `src/data/rows.ts`.
 - Supabase requests have a 15 s timeout (`src/data/client.ts`) so a stalled mobile connection fails instead of loading forever.
 - Sign-out clears the TanStack Query cache (`App.tsx`) and the service-worker cache `supabase-rest` (`src/data/auth.ts`, also on any `SIGNED_OUT` event).
+
+## Data import (2026-12-03)
+- A habit tick always means success, including "avoid" habits (abstained = tick). All imported habits are `kind = 'positive'`; there is no inversion anywhere.
+- Productive day = at least 50 % (`habit_rules.productive_min_percent`) of the habits active that day are done AND every core habit is done. Imported logs have no minutes, and a done core habit without minutes counts. The rule and the current core set are applied retroactively to all history.
+- One-off import of the owner's data from a habit-tracker spreadsheet export (xlsx), a YAML seed and Todoist CSV exports: 11 months of habit history (2026-01..2026-11). The previous year's December and weekly goals were not imported. Every habit of the latest month exists from 2026-01-01; habits that did not exist in older months simply have no ticks there; older rows were mapped to the latest habits by meaning.
+- Import scripts and SQL with personal data live only in gitignored `private/`; writes went through Supabase MCP `execute_sql` (DO blocks, `user_id` taken from the single row in `auth.users`), no service-role key. Each table was verified by row count and an md5 checksum against the dry run.
+- `projects.description` added (Todoist projects carry one). `habit_rules` holds `rules_text` and `focus_text` arrays shown read-only on the habits screen.
+- Todoist recurrences mapped to the RRULE subset; ambiguous ones were set to `FREQ=MONTHLY`. Task times are Moscow wall-clock time; reminders are stored but not delivered until push lands (Phase 2).

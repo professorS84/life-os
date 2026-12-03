@@ -89,3 +89,18 @@ Module `src/features/habits/`, tabs «Трекер» (`/habits`) and «Цели 
 - At the time of this change the import had not run yet (2 habits, no goals, `rules_text` empty), so the chart, goals tab and rules panel were not seen with real data.
 - To check: `npm run dev`, sign in, open Привычки: chart and % column, tap a habit name (edit, archive, return), switch months, open «Цели месяца»: add a goal and criteria, toggle done, copy from the previous month, a multi-line description.
 
+## Data import (2026-12-03)
+
+One-off import of the owner's data (habit tracker xlsx, YAML seed, Todoist CSV). Scripts and SQL stay in gitignored `private/import/`; nothing personal is in git.
+
+- Created: 19 habits, 3143 habit marks over 11 months (2026-01..2026-11), 100 monthly goals (51 criteria on the latest month), 19 annual goals, 6 month plans, rule and focus texts in `habit_rules`; 5 projects + Inbox, 20 Inbox sections, 38 open tasks (23 label links, 3 reminders). Test data from earlier sessions was deleted first.
+- Verified: row counts and per-table md5 checksums equal the dry run; Supabase security advisor shows only the old `auth_leaked_password_protection` warning.
+- Productive days per month under the current rule are low (0..14), mostly because the rule needs every core habit and applies today's core set to old months. This is expected, not an import error.
+- Not imported: the previous year's December, weekly goals, an always-empty "goal" column. Ambiguous recurrences were set to monthly. Reminders are stored but nothing delivers them yet.
+- Migration `project_description` (one column, `projects.description`).
+
+### To check on the phone
+
+- Привычки: month chart and % column for several months; the first months have empty rows for habits that did not exist yet; rules and focus blocks are visible.
+- Цели месяца: goals for 2026-01..2026-11, long descriptions keep their line breaks; the latest month has criteria.
+- Задачи: projects, Inbox sections, recurring tasks move to the next date when completed.
