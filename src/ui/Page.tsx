@@ -23,11 +23,14 @@ export function Empty(props: { children: ReactNode }) {
 }
 
 export function ErrorState(props: { error: unknown; onRetry?: () => void }) {
-  const message = props.error instanceof Error ? props.error.message : String(props.error)
+  const raw = props.error instanceof Error ? props.error.message : String(props.error)
+  const isNetwork = /fetch|network|abort|timeout|load failed|offline|соединени/i.test(raw)
   return (
     <div className="py-10 text-center text-sm">
       <div className="text-danger">Не удалось загрузить данные</div>
-      <div className="text-faint mt-1 text-xs">{message}</div>
+      <div className="text-faint mt-1 text-xs">
+        {isNetwork ? 'Нет связи с сервером. Проверьте интернет и повторите.' : raw}
+      </div>
       {props.onRetry && (
         <button className="text-accent mt-3 underline" onClick={props.onRetry}>
           Повторить

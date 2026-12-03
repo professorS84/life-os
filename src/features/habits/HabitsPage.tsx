@@ -48,12 +48,26 @@ export function HabitsPage() {
         </>
       }
     >
-      {query.isError ? (
+      {query.data ? (
+        <>
+          {/* Cached data stays on screen when a refresh fails or the device is offline. */}
+          {(query.isError || query.fetchStatus === 'paused') && (
+            <div className="text-muted border-line mb-3 flex items-center justify-between rounded-md border px-3 py-2 text-xs">
+              Показаны сохранённые данные: нет связи с сервером
+              <button className="text-accent ml-3" onClick={() => query.refetch()}>
+                Повторить
+              </button>
+            </div>
+          )}
+          <MonthGrid month={month} today={today} data={query.data} />
+        </>
+      ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
-      ) : !query.data ? (
-        <Loading />
+      ) : query.fetchStatus === 'paused' ? (
+        // Offline with nothing cached: retries are paused, so say so instead of spinning forever.
+        <ErrorState error={new Error('offline')} onRetry={() => query.refetch()} />
       ) : (
-        <MonthGrid month={month} today={today} data={query.data} />
+        <Loading />
       )}
     </Page>
   )

@@ -21,6 +21,14 @@ export function TaskData(props: { children: (data: TaskDataValue) => ReactNode }
   const queries = [tasks, projects, sections]
 
   const failed = queries.find((q) => q.isError)
+  const paused = !tasks.data && queries.some((q) => q.fetchStatus === 'paused')
+  if (paused)
+    return (
+      <ErrorState
+        error={new Error('offline')}
+        onRetry={() => queries.forEach((q) => q.refetch())}
+      />
+    )
   if (failed) {
     return <ErrorState error={failed.error} onRetry={() => queries.forEach((q) => q.refetch())} />
   }
