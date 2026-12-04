@@ -7,7 +7,7 @@ Updated: 2026-12-03, after the habits UI (M7, see "Habits UI (M7)"). Original bu
 - `npm run lint && npm run build`: green.
 - Supabase project `life-os` (ref `pqhadixylpcyuftnnczg`, eu-central-1): 5 migrations applied, versions equal to the file names in `supabase/migrations/`. `supabase/tests/rls_check.sql` passed. No users exist yet.
 - Git: `main`, remote `origin` = public GitHub repo `professorS84/life-os` (Pages deploy). Nothing from `private/` or `.env*` is tracked (`.env.example` only).
-- Supabase: 8 migrations applied (last: `20261203160558_habit_month_totals_percent`). `rls_check.sql` passed after it.
+- Supabase: 10 migrations applied (last: `20261204222324_account_balances_read_only`). `rls_check.sql` passed after it.
 
 ## Done
 
@@ -122,4 +122,5 @@ Goal: anyone (a developer or another model) can rebuild the app and data from th
 - Fixes found on the way: migration `revoke_rls_auto_enable` now skips when `public.rls_auto_enable()` is missing (it failed on a fresh project); `db:push` / `db:types` pass `--remote` (Supabase CLI v3 targets the local stack by default).
 - **Test restore passed** on a throwaway project with the real 2026-12-04 export: 9 migrations, `rls_check.sql`, 3594 rows, all counts equal, row checksums equal to production for every row that existed at export time; refusal on a non-empty target, rollback after a mid-run failure and re-run all verified. Numbers in `docs/RECOVERY.md`.
 - Not verified: `npm run db:push` through the CLI on a new project, signing into the built app on a restored project, `supabase db dump` / `pg_dump`.
-- Open: on a fresh project `authenticated` keeps INSERT/UPDATE/DELETE on the view `account_balances` (Supabase default privileges; migration revokes only from `public, anon`); production has SELECT only. No data exposure (security_invoker + RLS). Fix = a migration revoking those privileges.
+- Fixed (2026-12-05): on a fresh project `authenticated` kept INSERT/UPDATE/DELETE on the view `account_balances` (Supabase default privileges; the finance migration revoked only from `public, anon`). Migration `20261204222324_account_balances_read_only` revokes them; it is idempotent and a no-op on production (applied there through MCP, grants before and after identical: `REFERENCES, SELECT, TRIGGER, TRUNCATE`). `rls_check.sql` now asserts the view is read-only and passed on production. Not re-run on a fresh project (the test project is deleted).
+- Grants were compared between the fresh and the production project for `anon`, `authenticated` and `public` only, not for `service_role`.

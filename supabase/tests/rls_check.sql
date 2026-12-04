@@ -13,6 +13,10 @@ declare
   m integer;
   p numeric;
 begin
+  -- The balances view is read-only for app users.
+  assert not has_table_privilege('authenticated', 'public.account_balances', 'INSERT, UPDATE, DELETE'),
+    'authenticated must not write to public.account_balances';
+
   insert into auth.users (id, email) values (a, 'rls-a-' || a || '@test.invalid'), (b, 'rls-b-' || b || '@test.invalid');
 
   -- User A: sees only seeded defaults, can write own rows.
