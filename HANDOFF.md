@@ -111,3 +111,15 @@ One-off import of the owner's data (habit tracker xlsx, YAML seed, Todoist CSV).
 - **Side gutter**: `--gutter` (24px, 32px from `md`, at least the left/right safe-area) in `src/index.css`, used by `Page`, the tab strips and the habit grid. Touch devices get 16px inputs so iOS does not zoom on focus. The regression could not be reproduced (Chromium showed 16px, never changed in git); the zoom is the likely cause. **Check on the iPhone**: gutters on Tasks and Habits, no zoom after tapping the add field.
 - `tsconfig.tsbuildinfo` is untracked and ignored.
 - Data: `habits.started_on` set to the first sheet month for three habits: Осознанность и самоконтроль 2026-03-01, Изучение мира 2026-02-01, Общение с близкими 2026-03-01 (the other 16 stay 2026-01-01). No log lies before its habit start; the update touched only `habits` (3150 marks in the table at that moment).
+
+## Recovery without AI (2026-12-04)
+
+Goal: anyone (a developer or another model) can rebuild the app and data from this repo alone.
+
+- `AGENTS.md`: tool-neutral agent guide (stack, rules, folders, commands, how to verify). `CLAUDE.md` is now `@AGENTS.md` plus Claude-only notes; edit `AGENTS.md`.
+- `docs/RECOVERY.md` (Russian): GitHub + Pages, new Supabase project, migrations, user + closed signups, secrets (names and where to get them only), data restore, checks, weekly backups, SQL dumps, troubleshooting table, and the result of the test restore.
+- `scripts/restore.mjs` / `npm run db:restore -- <file> [--dry-run]`: restores a JSON export into an empty project as the owner (publishable key, no service-role key). Details in `docs/DECISIONS.md`.
+- Fixes found on the way: migration `revoke_rls_auto_enable` now skips when `public.rls_auto_enable()` is missing (it failed on a fresh project); `db:push` / `db:types` pass `--remote` (Supabase CLI v3 targets the local stack by default).
+- **Test restore passed** on a throwaway project with the real 2026-12-04 export: 9 migrations, `rls_check.sql`, 3594 rows, all counts equal, row checksums equal to production for every row that existed at export time; refusal on a non-empty target, rollback after a mid-run failure and re-run all verified. Numbers in `docs/RECOVERY.md`.
+- Not verified: `npm run db:push` through the CLI on a new project, signing into the built app on a restored project, `supabase db dump` / `pg_dump`.
+- Open: on a fresh project `authenticated` keeps INSERT/UPDATE/DELETE on the view `account_balances` (Supabase default privileges; migration revokes only from `public, anon`); production has SELECT only. No data exposure (security_invoker + RLS). Fix = a migration revoking those privileges.
