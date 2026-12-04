@@ -10,8 +10,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "icons": "pwa-assets-generator --preset minimal-2023 public/icon.svg",
-    "db:push": "supabase db push",
-    "db:types": "supabase gen types typescript --linked --schema public > src/data/database.types.ts"
+    "db:push": "supabase db push --remote",
+    "db:types": "supabase gen types typescript --remote --schema public > src/data/database.types.ts"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^5.3.1",
