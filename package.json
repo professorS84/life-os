@@ -11,7 +11,8 @@
     "format": "prettier --write .",
     "icons": "pwa-assets-generator --preset minimal-2023 public/icon.svg",
     "db:push": "supabase db push --remote",
-    "db:types": "supabase gen types typescript --remote --schema public > src/data/database.types.ts"
+    "db:types": "supabase gen types typescript --remote --schema public > src/data/database.types.ts",
+    "db:restore": "node scripts/restore.mjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^5.3.1",

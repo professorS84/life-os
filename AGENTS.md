@@ -18,6 +18,7 @@ npm run build        # tsc -b + vite build
 npm run format       # prettier --write
 npm run db:push      # apply supabase/migrations to the linked Supabase project (Supabase CLI)
 npm run db:types     # regenerate src/data/database.types.ts from the linked project
+npm run db:restore   # restore a JSON export into an empty project (docs/RECOVERY.md)
 ```
 
 **How to verify a change: `npm run lint && npm run build` must be green.** There is no unit test suite; the database has `supabase/tests/rls_check.sql`.
@@ -44,6 +45,7 @@ src/
   ui/           shared primitives: Page/Loading/Empty/ErrorState, Sheet, controls, Toaster
 supabase/migrations/   SQL, the source of truth for the schema
 supabase/tests/        rls_check.sql
+scripts/        Node maintenance scripts (restore.mjs), no extra dependencies
 docs/           SETUP, RECOVERY, ROADMAP, DECISIONS, ARCHITECTURE (Russian, for the owner)
 private/        gitignored personal seed/import files. Never commit, never copy into the repo.
 ```
@@ -59,7 +61,7 @@ Reference files: `src/data/tasks.ts`, `src/features/tasks/queries.ts`, `TaskData
 5. **Forms**: detail sheets have no Save button. Each control writes its field through the optimistic update mutation; text fields commit on blur (`TaskSheet.tsx`). One-line creation forms follow `QuickAdd.tsx`.
 6. **Styling**: semantic token classes only (`bg-bg`, `bg-surface`, `bg-raised`, `border-line`, `text-fg`, `text-muted`, `text-faint`, `text-accent`, `text-danger`, `text-p1..p4`). No `dark:` variants, no raw hex colors. Mobile first, dense, 15px base.
 7. **Route**: add to `src/App.tsx`; nav items are in `src/app/nav.ts`.
-8. **Export**: a new user table must be added to `EXPORT_TABLES` in `src/data/export.ts`.
+8. **Export / restore**: a new user table must be added to `EXPORT_TABLES` in `src/data/export.ts` and to `TABLES` in `scripts/restore.mjs` (in foreign-key order).
 
 ## Database changes
 
