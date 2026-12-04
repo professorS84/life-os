@@ -47,4 +47,4 @@ Or paste a migration file into the dashboard SQL editor. To check data isolation
 
 ## New Supabase project from scratch
 
-Create the project, apply all files in `supabase/migrations/` in order, put its URL and publishable key into `.env.local` and the GitHub secrets, then repeat step 1.
+Full step-by-step guide, including data restore and backups: `docs/RECOVERY.md`.

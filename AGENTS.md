@@ -2,7 +2,7 @@
 
 Instructions for any AI coding agent or human developer working in this repository. Tool-neutral: nothing here depends on a specific assistant.
 
-Personal PWA (tasks, habits, finance, calendar) for one user. Read `HANDOFF.md` for the current state and `docs/ROADMAP.md` for what to build next. `BRIEF.md` is the original spec; `docs/DECISIONS.md` logs every decision (append one line when you make one).
+Personal PWA (tasks, habits, finance, calendar) for one user. Read `HANDOFF.md` for the current state and `docs/ROADMAP.md` for what to build next. `BRIEF.md` is the original spec; `docs/DECISIONS.md` logs every decision (append one line when you make one). To rebuild everything from scratch (new Supabase project, hosting, data restore, backups) follow `docs/RECOVERY.md`.
 
 ## Stack
 
@@ -44,7 +44,7 @@ src/
   ui/           shared primitives: Page/Loading/Empty/ErrorState, Sheet, controls, Toaster
 supabase/migrations/   SQL, the source of truth for the schema
 supabase/tests/        rls_check.sql
-docs/           SETUP, ROADMAP, DECISIONS, ARCHITECTURE (Russian, for the owner)
+docs/           SETUP, RECOVERY, ROADMAP, DECISIONS, ARCHITECTURE (Russian, for the owner)
 private/        gitignored personal seed/import files. Never commit, never copy into the repo.
 ```
 
