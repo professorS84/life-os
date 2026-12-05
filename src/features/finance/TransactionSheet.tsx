@@ -58,6 +58,8 @@ export function TransactionSheet(props: {
   open: boolean
   transaction: Transaction | null
   range: DateRange
+  /** Account picked on the Operations screen: the default for a new operation. */
+  accountId?: string | null
   onClose: () => void
 }) {
   const t = props.transaction
@@ -70,6 +72,7 @@ export function TransactionSheet(props: {
           key={t?.id ?? 'new'}
           transaction={t}
           range={props.range}
+          preferredAccountId={props.accountId ?? null}
           onClose={props.onClose}
         />
       )}
@@ -133,6 +136,7 @@ function AmountDisplay(props: {
 function TransactionForm(props: {
   transaction: Transaction | null
   range: DateRange
+  preferredAccountId: string | null
   onClose: () => void
 }) {
   const { transaction, range, onClose } = props
@@ -152,6 +156,7 @@ function TransactionForm(props: {
   const [categoryId, setCategoryId] = useState<string | null>(transaction?.category_id ?? null)
   const [accountId, setAccountId] = useState(
     transaction?.account_id ??
+      active.find((a) => a.id === props.preferredAccountId)?.id ??
       active.find((a) => a.id === lastAccountId)?.id ??
       active[0]?.id ??
       '',

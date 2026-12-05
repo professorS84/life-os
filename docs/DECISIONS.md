@@ -100,3 +100,10 @@ One line each. Append, do not rewrite history.
 - Delete with history: an account or category used by any transaction or recurring payment cannot be deleted, only archived (the UI counts usage first). Recurring payments count too because `recurring_payments.account_id` cascades on delete.
 - The owner's personal category list lives only in the production database (one SQL statement through MCP), never in migrations, seed or the repo.
 
+
+## Finance stage A (2026-12-05)
+- The owner's test finance data (accounts, operations, adjustments, transfers) was deleted from production in one transaction; categories and other modules untouched.
+- Operations screen picker «Итого ▾»: «Итого» (every currency on its own line, no conversion), «Итого в XXX» per currency when there are several, then each active account with its balance. The choice is per device (localStorage `finance.view`), like the theme; an archived account or a vanished currency falls back to «Итого».
+- One account picked: its operations plus transfers on both sides (−amount leaving, +to_amount arriving); day totals come from `finance_day_totals(from, to, account)` in SQL. A currency picked: rows in that currency or arriving in it; day totals are the SQL rows of that currency.
+- `finance_day_totals` now returns expense and income rows only (days with only transfers or adjustments give no row).
+- A new operation defaults to the picked account, then the last used one.

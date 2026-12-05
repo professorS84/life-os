@@ -1,16 +1,25 @@
-import { ArrowLeftRight, Plus, Scale } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, Plus, Scale } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import type { Account, Category, DayTotal, Transaction } from '@/data/finance'
+import type {
+  Account,
+  AccountBalance,
+  BalanceTotal,
+  Category,
+  DayTotal,
+  Transaction,
+} from '@/data/finance'
 import { MonthSwitcher, useMonthParam } from '@/features/habits/month'
 import { cn } from '@/lib/cn'
 import { formatDay, useToday } from '@/lib/dates'
 import { formatMoney } from '@/lib/money'
 import { Empty, Page } from '@/ui/Page'
-import { Balance, HideBalancesButton, QueriesGate } from './parts'
+import { Sheet } from '@/ui/Sheet'
+import { accountIcon, Balance, HideBalancesButton, QueriesGate } from './parts'
 import {
   monthRange,
   useAccounts,
+  useBalances,
   useBalanceTotals,
   useCategories,
   useDayTotals,
@@ -18,19 +27,28 @@ import {
   useTransactions,
 } from './queries'
 import { TransactionSheet } from './TransactionSheet'
+import { activeCurrencies, resolveView, useFinanceView, type FinanceView } from './view'
 
-/** Operations of the selected month grouped by day, with SQL day totals and the total balance. */
+/**
+ * Operations of the selected month grouped by day, with SQL day totals and the balance. The picker
+ * above the list narrows everything to one account or to the accounts of one currency.
+ */
 export function OperationsPage() {
   const [month, setMonth] = useMonthParam()
   const range = monthRange(month)
   const accounts = useAccounts()
+  const [storedView, setView] = useFinanceView()
+  const view = accounts.data ? resolveView(storedView, accounts.data) : storedView
+  const accountId = view.kind === 'account' ? view.id : null
   const categories = useCategories()
   const transactions = useTransactions(range)
-  const days = useDayTotals(range)
+  const days = useDayTotals(range, accountId)
   const totals = useBalanceTotals()
+  const balances = useBalances()
   const lastAccount = useLastAccountId()
   // null = closed, 'new' = add form, otherwise the transaction being edited.
   const [sheet, setSheet] = useState<'new' | Transaction | null>(null)
+  const [picker, setPicker] = useState(false)
 
   return (
     <Page
@@ -42,7 +60,9 @@ export function OperationsPage() {
         </>
       }
     >
-      <QueriesGate queries={[accounts, categories, transactions, days, totals, lastAccount]}>
+      <QueriesGate
+        queries={[accounts, categories, transactions, days, totals, balances, lastAccount]}
+      >
         {() => {
           const accountList = accounts.data ?? []
           if (!accountList.some((a) => !a.hidden)) {
@@ -57,23 +77,49 @@ export function OperationsPage() {
               </Empty>
             )
           }
+          const currencyOf = new Map(accountList.map((a) => [a.id, a.currency]))
+          const shown = (transactions.data ?? []).filter((t) => matchesView(t, view, currencyOf))
+          const shownDays = (days.data ?? []).filter(
+            (d) => view.kind !== 'currency' || d.currency === view.currency,
+          )
           return (
             <>
-              <div className="bg-surface border-line mb-4 flex items-baseline justify-between rounded-lg border px-3 py-2.5">
-                <span className="text-muted text-sm">Всего на счетах</span>
-                <span className="flex flex-col items-end text-lg font-semibold">
-                  {(totals.data ?? []).map((t) => (
-                    <Balance key={t.currency} value={t.total} currency={t.currency} />
-                  ))}
-                  {(totals.data ?? []).length === 0 && <Balance value={0} currency="RUB" />}
+              <button
+                type="button"
+                onClick={() => setPicker(true)}
+                className="bg-surface border-line mb-4 flex w-full items-baseline justify-between gap-3 rounded-lg border px-3 py-2.5 text-left"
+              >
+                <span className="text-muted flex min-w-0 items-center gap-1 text-sm">
+                  <span className="truncate">{viewLabel(view, accountList)}</span>
+                  <ChevronDown size={14} className="shrink-0" />
                 </span>
-              </div>
+                <ViewBalance
+                  view={view}
+                  accounts={accountList}
+                  totals={totals.data ?? []}
+                  balances={balances.data ?? []}
+                  className="text-lg font-semibold"
+                />
+              </button>
               <DayList
-                transactions={transactions.data ?? []}
-                dayTotals={days.data ?? []}
+                transactions={shown}
+                dayTotals={shownDays}
                 accounts={accountList}
                 categories={categories.data ?? []}
+                perspective={accountId}
                 onOpen={setSheet}
+              />
+              <ViewPicker
+                open={picker}
+                view={view}
+                accounts={accountList}
+                totals={totals.data ?? []}
+                balances={balances.data ?? []}
+                onPick={(next) => {
+                  setView(next)
+                  setPicker(false)
+                }}
+                onClose={() => setPicker(false)}
               />
               <button
                 type="button"
@@ -91,9 +137,131 @@ export function OperationsPage() {
         open={sheet !== null}
         transaction={sheet === 'new' ? null : sheet}
         range={range}
+        accountId={accountId}
         onClose={() => setSheet(null)}
       />
     </Page>
+  )
+}
+
+/** Account picked: its own operations, transfers on both sides. Currency: rows touching it. */
+function matchesView(t: Transaction, view: FinanceView, currencyOf: Map<string, string>) {
+  if (view.kind === 'account') return t.account_id === view.id || t.to_account_id === view.id
+  if (view.kind === 'currency') {
+    return (
+      t.currency === view.currency ||
+      (t.to_account_id !== null && currencyOf.get(t.to_account_id) === view.currency)
+    )
+  }
+  return true
+}
+
+function viewLabel(view: FinanceView, accounts: Account[]) {
+  if (view.kind === 'account') return accounts.find((a) => a.id === view.id)?.name ?? 'Счёт'
+  if (view.kind === 'currency') return `Итого в ${view.currency}`
+  return 'Итого'
+}
+
+/** "Итого": one line per currency (no conversion); a currency or an account: one number. */
+function ViewBalance(props: {
+  view: FinanceView
+  accounts: Account[]
+  totals: BalanceTotal[]
+  balances: AccountBalance[]
+  className?: string
+}) {
+  const { view } = props
+  if (view.kind === 'account') {
+    const account = props.accounts.find((a) => a.id === view.id)
+    const balance = props.balances.find((b) => b.account_id === view.id)?.balance ?? 0
+    return (
+      <Balance value={balance} currency={account?.currency ?? 'RUB'} className={props.className} />
+    )
+  }
+  if (view.kind === 'currency') {
+    const total = props.totals.find((t) => t.currency === view.currency)?.total ?? 0
+    return <Balance value={total} currency={view.currency} className={props.className} />
+  }
+  return (
+    <span className={cn('flex flex-col items-end', props.className)}>
+      {props.totals.map((t) => (
+        <Balance key={t.currency} value={t.total} currency={t.currency} />
+      ))}
+      {props.totals.length === 0 && <Balance value={0} currency="RUB" />}
+    </span>
+  )
+}
+
+function ViewPicker(props: {
+  open: boolean
+  view: FinanceView
+  accounts: Account[]
+  totals: BalanceTotal[]
+  balances: AccountBalance[]
+  onPick: (view: FinanceView) => void
+  onClose: () => void
+}) {
+  const active = props.accounts.filter((a) => !a.hidden)
+  const currencies = activeCurrencies(props.accounts)
+  const options: Array<{ key: string; view: FinanceView; label: string; hint?: string }> = [
+    { key: 'all', view: { kind: 'all' }, label: 'Итого' },
+    ...(currencies.length > 1
+      ? currencies.map((currency) => ({
+          key: `cur:${currency}`,
+          view: { kind: 'currency', currency } as FinanceView,
+          label: `Итого в ${currency}`,
+        }))
+      : []),
+    ...active.map((a) => ({
+      key: `acc:${a.id}`,
+      view: { kind: 'account', id: a.id } as FinanceView,
+      label: a.name,
+      hint: a.include_in_total ? undefined : 'не в итоге',
+    })),
+  ]
+  const isPicked = (v: FinanceView) =>
+    v.kind === props.view.kind &&
+    (v.kind !== 'currency' ||
+      (props.view.kind === 'currency' && v.currency === props.view.currency)) &&
+    (v.kind !== 'account' || (props.view.kind === 'account' && v.id === props.view.id))
+
+  return (
+    <Sheet open={props.open} onClose={props.onClose}>
+      <ul className="divide-line -mx-1 divide-y">
+        {options.map((option) => {
+          const account =
+            option.view.kind === 'account'
+              ? active.find((a) => a.id === (option.view as { id: string }).id)
+              : undefined
+          const Icon = account ? accountIcon(account.type) : null
+          return (
+            <li key={option.key}>
+              <button
+                type="button"
+                onClick={() => props.onPick(option.view)}
+                className="flex w-full items-center gap-3 px-1 py-3 text-left"
+              >
+                <span className="text-accent w-4 shrink-0">
+                  {isPicked(option.view) && <Check size={16} />}
+                </span>
+                {Icon && <Icon size={16} className="text-muted shrink-0" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{option.label}</span>
+                  {option.hint && <span className="text-faint block text-xs">{option.hint}</span>}
+                </span>
+                <ViewBalance
+                  view={option.view}
+                  accounts={props.accounts}
+                  totals={props.totals}
+                  balances={props.balances}
+                  className="text-sm"
+                />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </Sheet>
   )
 }
 
@@ -102,6 +270,8 @@ function DayList(props: {
   dayTotals: DayTotal[]
   accounts: Account[]
   categories: Category[]
+  /** Account picked on the screen: transfers show as money leaving (−) or arriving (+). */
+  perspective: string | null
   onOpen: (t: Transaction) => void
 }) {
   const today = useToday()
@@ -159,18 +329,23 @@ function DayList(props: {
                 ? `${accountName.get(t.account_id) ?? '?'} → ${accountName.get(t.to_account_id ?? '') ?? '?'}`
                 : accountName.get(t.account_id)
               const toCurrency = t.to_account_id ? accountCurrency.get(t.to_account_id) : undefined
-              const amountText =
-                isTransfer && toCurrency && toCurrency !== t.currency && t.to_amount !== null
-                  ? `${formatMoney(t.amount, t.currency)} → ${formatMoney(t.to_amount, toCurrency)}`
-                  : formatMoney(
-                      t.amount,
-                      t.currency,
-                      t.kind === 'income' || (isAdjustment && t.amount > 0)
-                        ? { sign: '+' }
-                        : t.kind === 'expense'
-                          ? { sign: '-' }
-                          : {},
-                    )
+              const incoming = isTransfer && props.perspective === t.to_account_id
+              const outgoing = isTransfer && props.perspective === t.account_id
+              const amountText = incoming
+                ? formatMoney(t.to_amount ?? t.amount, toCurrency ?? t.currency, { sign: '+' })
+                : outgoing
+                  ? formatMoney(t.amount, t.currency, { sign: '-' })
+                  : isTransfer && toCurrency && toCurrency !== t.currency && t.to_amount !== null
+                    ? `${formatMoney(t.amount, t.currency)} → ${formatMoney(t.to_amount, toCurrency)}`
+                    : formatMoney(
+                        t.amount,
+                        t.currency,
+                        t.kind === 'income' || (isAdjustment && t.amount > 0)
+                          ? { sign: '+' }
+                          : t.kind === 'expense'
+                            ? { sign: '-' }
+                            : {},
+                      )
               return (
                 <li key={t.id}>
                   <button

@@ -201,9 +201,18 @@ export async function deleteTransaction(id: string): Promise<void> {
   unwrap(await supabase.from('transactions').delete().eq('id', id))
 }
 
-/** Expense and income per day (SQL, transfers excluded). */
-export async function listDayTotals(range: DateRange): Promise<DayTotal[]> {
-  return unwrap(await supabase.rpc('finance_day_totals', { p_from: range.from, p_to: range.to }))
+/** Expense and income per day (SQL, transfers and adjustments excluded); one account or all. */
+export async function listDayTotals(input: {
+  range: DateRange
+  accountId: string | null
+}): Promise<DayTotal[]> {
+  return unwrap(
+    await supabase.rpc('finance_day_totals', {
+      p_from: input.range.from,
+      p_to: input.range.to,
+      ...(input.accountId ? { p_account_id: input.accountId } : {}),
+    }),
+  )
 }
 
 /** Account of the most recently entered transaction: the default for the next one. */

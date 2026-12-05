@@ -47,7 +47,8 @@ export const financeKeys = {
   categories: ['finance', 'categories'] as const,
   transactions: (r: DateRange) => ['finance', 'transactions', r.from, r.to] as const,
   allDays: ['finance', 'days'] as const,
-  days: (r: DateRange) => ['finance', 'days', r.from, r.to] as const,
+  days: (r: DateRange, accountId: string | null) =>
+    ['finance', 'days', r.from, r.to, accountId ?? 'all'] as const,
   lastAccount: ['finance', 'last-account'] as const,
   hideBalances: ['settings', 'hide-balances'] as const,
   usage: (kind: 'account' | 'category', id: string) => ['finance', 'usage', kind, id] as const,
@@ -64,8 +65,11 @@ export const useCategories = () =>
   useQuery({ queryKey: financeKeys.categories, queryFn: listCategories })
 export const useTransactions = (range: DateRange) =>
   useQuery({ queryKey: financeKeys.transactions(range), queryFn: () => listTransactions(range) })
-export const useDayTotals = (range: DateRange) =>
-  useQuery({ queryKey: financeKeys.days(range), queryFn: () => listDayTotals(range) })
+export const useDayTotals = (range: DateRange, accountId: string | null = null) =>
+  useQuery({
+    queryKey: financeKeys.days(range, accountId),
+    queryFn: () => listDayTotals({ range, accountId }),
+  })
 export const useLastAccountId = () =>
   useQuery({ queryKey: financeKeys.lastAccount, queryFn: getLastAccountId })
 export const useHideBalances = () =>
