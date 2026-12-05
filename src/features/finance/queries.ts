@@ -1,0 +1,211 @@
+import { useQuery } from '@tanstack/react-query'
+import {
+  createAccount,
+  createCategory,
+  createTransaction,
+  deleteAccount,
+  deleteTransaction,
+  getHideBalances,
+  getLastAccountId,
+  listAccounts,
+  listBalances,
+  listBalanceTotals,
+  listCategories,
+  listDayTotals,
+  listTransactions,
+  setHideBalances,
+  updateAccount,
+  updateCategory,
+  updateTransaction,
+  type Account,
+  type AccountPatch,
+  type Category,
+  type CategoryPatch,
+  type DateRange,
+  type NewAccount,
+  type NewCategory,
+  type NewTransaction,
+  type Transaction,
+  type TransactionPatch,
+} from '@/data/finance'
+import { addMonths, type ISODate } from '@/lib/dates'
+import { useOptimisticMutation } from '@/lib/optimistic'
+
+/**
+ * Query keys. Small sets (accounts, categories) are one list each; transactions and day totals are
+ * keyed by the month range. Balances, totals and day totals come from SQL and are refetched after writes.
+ */
+export const financeKeys = {
+  accounts: ['finance', 'accounts'] as const,
+  balances: ['finance', 'balances'] as const,
+  totals: ['finance', 'totals'] as const,
+  categories: ['finance', 'categories'] as const,
+  transactions: (r: DateRange) => ['finance', 'transactions', r.from, r.to] as const,
+  allDays: ['finance', 'days'] as const,
+  days: (r: DateRange) => ['finance', 'days', r.from, r.to] as const,
+  lastAccount: ['finance', 'last-account'] as const,
+  hideBalances: ['settings', 'hide-balances'] as const,
+}
+
+/** [first day of the month, first day of the next month). */
+export const monthRange = (month: ISODate): DateRange => ({ from: month, to: addMonths(month, 1) })
+
+export const useAccounts = () => useQuery({ queryKey: financeKeys.accounts, queryFn: listAccounts })
+export const useBalances = () => useQuery({ queryKey: financeKeys.balances, queryFn: listBalances })
+export const useBalanceTotals = () =>
+  useQuery({ queryKey: financeKeys.totals, queryFn: listBalanceTotals })
+export const useCategories = () =>
+  useQuery({ queryKey: financeKeys.categories, queryFn: listCategories })
+export const useTransactions = (range: DateRange) =>
+  useQuery({ queryKey: financeKeys.transactions(range), queryFn: () => listTransactions(range) })
+export const useDayTotals = (range: DateRange) =>
+  useQuery({ queryKey: financeKeys.days(range), queryFn: () => listDayTotals(range) })
+export const useLastAccountId = () =>
+  useQuery({ queryKey: financeKeys.lastAccount, queryFn: getLastAccountId })
+export const useHideBalances = () =>
+  useQuery({ queryKey: financeKeys.hideBalances, queryFn: getHideBalances })
+
+const now = () => new Date().toISOString()
+
+/** Everything a transaction write changes on the server side. */
+const AFTER_TRANSACTION = [
+  financeKeys.balances,
+  financeKeys.totals,
+  financeKeys.allDays,
+  financeKeys.lastAccount,
+]
+const AFTER_ACCOUNT = [financeKeys.balances, financeKeys.totals]
+
+const inRange = (day: string, range: DateRange) => day >= range.from && day < range.to
+
+/** Newest day first, newest entry first inside a day (same order as the server query). */
+const byDayDesc = (a: Transaction, b: Transaction) =>
+  b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at)
+
+// ---- Transactions ----
+
+export function useCreateTransaction(range: DateRange) {
+  return useOptimisticMutation<NewTransaction, Transaction[]>({
+    queryKey: financeKeys.transactions(range),
+    mutationFn: createTransaction,
+    update: (list, input) =>
+      inRange(input.occurred_on, range)
+        ? [
+            { ...input, user_id: '', photo_path: null, created_at: now(), updated_at: now() },
+            ...list,
+          ].sort(byDayDesc)
+        : list,
+    errorMessage: 'Не удалось добавить операцию',
+    invalidate: AFTER_TRANSACTION,
+  })
+}
+
+export function useUpdateTransaction(range: DateRange) {
+  return useOptimisticMutation<{ id: string; patch: TransactionPatch }, Transaction[]>({
+    queryKey: financeKeys.transactions(range),
+    mutationFn: updateTransaction,
+    update: (list, { id, patch }) =>
+      list
+        .map((t) => (t.id === id ? { ...t, ...patch } : t))
+        .filter((t) => inRange(t.occurred_on, range))
+        .sort(byDayDesc),
+    errorMessage: 'Не удалось сохранить операцию',
+    invalidate: [...AFTER_TRANSACTION, ['finance', 'transactions']],
+  })
+}
+
+export function useDeleteTransaction(range: DateRange) {
+  return useOptimisticMutation<string, Transaction[]>({
+    queryKey: financeKeys.transactions(range),
+    mutationFn: deleteTransaction,
+    update: (list, id) => list.filter((t) => t.id !== id),
+    errorMessage: 'Не удалось удалить операцию',
+    invalidate: AFTER_TRANSACTION,
+  })
+}
+
+// ---- Accounts ----
+
+export function useCreateAccount() {
+  return useOptimisticMutation<NewAccount, Account[]>({
+    queryKey: financeKeys.accounts,
+    mutationFn: createAccount,
+    update: (list, input) => [
+      ...list,
+      {
+        ...input,
+        user_id: '',
+        icon: null,
+        color: null,
+        hidden: false,
+        include_in_total: true,
+        created_at: now(),
+        updated_at: now(),
+      },
+    ],
+    errorMessage: 'Не удалось создать счёт',
+    invalidate: AFTER_ACCOUNT,
+  })
+}
+
+export function useUpdateAccount() {
+  return useOptimisticMutation<{ id: string; patch: AccountPatch }, Account[]>({
+    queryKey: financeKeys.accounts,
+    mutationFn: updateAccount,
+    update: (list, { id, patch }) => list.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+    errorMessage: 'Не удалось сохранить счёт',
+    invalidate: AFTER_ACCOUNT,
+  })
+}
+
+export function useDeleteAccount() {
+  return useOptimisticMutation<string, Account[]>({
+    queryKey: financeKeys.accounts,
+    mutationFn: deleteAccount,
+    update: (list, id) => list.filter((a) => a.id !== id),
+    errorMessage: 'Не удалось удалить счёт: по нему есть операции. Отправьте его в архив.',
+    invalidate: AFTER_ACCOUNT,
+  })
+}
+
+// ---- Categories ----
+
+export function useCreateCategory() {
+  return useOptimisticMutation<NewCategory, Category[]>({
+    queryKey: financeKeys.categories,
+    mutationFn: createCategory,
+    update: (list, input) => [
+      ...list,
+      {
+        ...input,
+        user_id: '',
+        color: null,
+        parent_id: null,
+        archived: false,
+        created_at: now(),
+        updated_at: now(),
+      },
+    ],
+    errorMessage: 'Не удалось добавить категорию',
+  })
+}
+
+export function useUpdateCategory() {
+  return useOptimisticMutation<{ id: string; patch: CategoryPatch }, Category[]>({
+    queryKey: financeKeys.categories,
+    mutationFn: updateCategory,
+    update: (list, { id, patch }) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+    errorMessage: 'Не удалось сохранить категорию',
+  })
+}
+
+// ---- Settings ----
+
+export function useSetHideBalances() {
+  return useOptimisticMutation<boolean, boolean>({
+    queryKey: financeKeys.hideBalances,
+    mutationFn: setHideBalances,
+    update: (_old, hide) => hide,
+    errorMessage: 'Не удалось сохранить настройку',
+  })
+}

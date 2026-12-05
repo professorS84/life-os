@@ -1,0 +1,180 @@
+import { supabase, unwrap } from './client'
+import type { Row, UpdateRow } from './rows'
+
+export type Account = Row<'accounts'>
+export type AccountPatch = UpdateRow<'accounts'>
+export type Category = Row<'categories'>
+export type CategoryPatch = UpdateRow<'categories'>
+export type Transaction = Row<'transactions'>
+export type TransactionPatch = UpdateRow<'transactions'>
+
+export type TransactionKind = 'expense' | 'income' | 'transfer'
+export type CategoryKind = 'expense' | 'income'
+
+export interface AccountBalance {
+  account_id: string
+  balance: number
+}
+export interface BalanceTotal {
+  currency: string
+  total: number
+  accounts: number
+}
+export interface DayTotal {
+  day: string
+  currency: string
+  expense: number
+  income: number
+}
+/** Half-open date range [from, to), 'YYYY-MM-DD'. */
+export interface DateRange {
+  from: string
+  to: string
+}
+
+/** Ids are generated on the client: the optimistic row and the server row are the same row. */
+export interface NewAccount {
+  id: string
+  name: string
+  type: string
+  currency: string
+  initial_balance: number
+  sort: number
+}
+export interface NewCategory {
+  id: string
+  kind: CategoryKind
+  name: string
+  icon: string | null
+  sort: number
+}
+export interface NewTransaction {
+  id: string
+  kind: TransactionKind
+  amount: number
+  currency: string
+  account_id: string
+  to_account_id: string | null
+  to_amount: number | null
+  category_id: string | null
+  occurred_on: string
+  comment: string | null
+}
+
+// ---- Accounts and balances ----
+
+/** All accounts, archived (hidden) ones included: old transactions still show their account name. */
+export async function listAccounts(): Promise<Account[]> {
+  return unwrap(await supabase.from('accounts').select('*').order('sort').order('created_at'))
+}
+
+export async function listBalances(): Promise<AccountBalance[]> {
+  const rows = unwrap(await supabase.from('account_balances').select('account_id, balance'))
+  return rows.flatMap((r) =>
+    r.account_id === null ? [] : [{ account_id: r.account_id, balance: r.balance ?? 0 }],
+  )
+}
+
+export async function listBalanceTotals(): Promise<BalanceTotal[]> {
+  const rows = unwrap(await supabase.from('balance_totals').select('currency, total, accounts'))
+  return rows.flatMap((r) =>
+    r.currency === null
+      ? []
+      : [{ currency: r.currency, total: r.total ?? 0, accounts: r.accounts ?? 0 }],
+  )
+}
+
+export async function createAccount(input: NewAccount): Promise<void> {
+  unwrap(
+    await supabase.from('accounts').upsert(input, { onConflict: 'id', ignoreDuplicates: true }),
+  )
+}
+
+export async function updateAccount(input: { id: string; patch: AccountPatch }): Promise<void> {
+  unwrap(await supabase.from('accounts').update(input.patch).eq('id', input.id))
+}
+
+/** Fails (foreign key) when the account has transactions; archive it instead. */
+export async function deleteAccount(id: string): Promise<void> {
+  unwrap(await supabase.from('accounts').delete().eq('id', id))
+}
+
+// ---- Categories ----
+
+export async function listCategories(): Promise<Category[]> {
+  return unwrap(await supabase.from('categories').select('*').order('sort').order('created_at'))
+}
+
+export async function createCategory(input: NewCategory): Promise<void> {
+  unwrap(
+    await supabase.from('categories').upsert(input, { onConflict: 'id', ignoreDuplicates: true }),
+  )
+}
+
+export async function updateCategory(input: { id: string; patch: CategoryPatch }): Promise<void> {
+  unwrap(await supabase.from('categories').update(input.patch).eq('id', input.id))
+}
+
+// ---- Transactions ----
+
+export async function listTransactions(range: DateRange): Promise<Transaction[]> {
+  return unwrap(
+    await supabase
+      .from('transactions')
+      .select('*')
+      .gte('occurred_on', range.from)
+      .lt('occurred_on', range.to)
+      .order('occurred_on', { ascending: false })
+      .order('created_at', { ascending: false }),
+  )
+}
+
+/** Insert that ignores a row with the same id: a resent request never creates a duplicate. */
+export async function createTransaction(input: NewTransaction): Promise<void> {
+  unwrap(
+    await supabase.from('transactions').upsert(input, { onConflict: 'id', ignoreDuplicates: true }),
+  )
+}
+
+export async function updateTransaction(input: {
+  id: string
+  patch: TransactionPatch
+}): Promise<void> {
+  unwrap(await supabase.from('transactions').update(input.patch).eq('id', input.id))
+}
+
+export async function deleteTransaction(id: string): Promise<void> {
+  unwrap(await supabase.from('transactions').delete().eq('id', id))
+}
+
+/** Expense and income per day (SQL, transfers excluded). */
+export async function listDayTotals(range: DateRange): Promise<DayTotal[]> {
+  return unwrap(await supabase.rpc('finance_day_totals', { p_from: range.from, p_to: range.to }))
+}
+
+/** Account of the most recently entered transaction: the default for the next one. */
+export async function getLastAccountId(): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('transactions')
+    .select('account_id')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return data?.account_id ?? null
+}
+
+// ---- Settings ----
+
+export async function getHideBalances(): Promise<boolean> {
+  const { data, error } = await supabase.from('user_settings').select('hide_balances').maybeSingle()
+  if (error) throw new Error(error.message)
+  return data?.hide_balances ?? false
+}
+
+export async function setHideBalances(hide: boolean): Promise<void> {
+  const { data } = await supabase.auth.getSession()
+  const userId = data.session?.user.id
+  if (!userId) throw new Error('Нет сессии')
+  unwrap(await supabase.from('user_settings').update({ hide_balances: hide }).eq('user_id', userId))
+}

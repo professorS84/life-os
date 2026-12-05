@@ -4,6 +4,10 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/app/AppShell'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { useSessionUser } from '@/features/auth/session'
+import { AccountsPage } from '@/features/finance/AccountsPage'
+import { CategoriesPage } from '@/features/finance/CategoriesPage'
+import { OperationsPage } from '@/features/finance/OperationsPage'
+import { FinanceLayout } from '@/features/finance/parts'
 import { GoalsPage } from '@/features/habits/GoalsPage'
 import { HabitsLayout } from '@/features/habits/HabitsLayout'
 import { HabitsPage } from '@/features/habits/HabitsPage'
@@ -28,6 +32,9 @@ const queryClient = new QueryClient({
       // Let requests reach the service worker when offline: it answers reads from its cache.
       networkMode: 'offlineFirst',
     },
+    // Writes are never retried: a write the server rejects rolls back once with an error toast
+    // instead of looping. Offline, a write waits for the network (networkMode 'online').
+    mutations: { retry: 0 },
   },
 })
 
@@ -76,7 +83,11 @@ export function App() {
               <Route index element={<HabitsPage />} />
               <Route path="goals" element={<GoalsPage />} />
             </Route>
-            <Route path="finance" element={<ComingSoon title="Финансы" />} />
+            <Route path="finance" element={<FinanceLayout />}>
+              <Route index element={<OperationsPage />} />
+              <Route path="accounts" element={<AccountsPage />} />
+              <Route path="categories" element={<CategoriesPage />} />
+            </Route>
             <Route path="calendar" element={<ComingSoon title="Календарь" />} />
             <Route path="more" element={<MorePage email={user.email} />} />
             <Route path="*" element={<Navigate to="/tasks/today" replace />} />

@@ -5,6 +5,8 @@ import { toast } from './toast'
  * The one mutation pattern of the app:
  * 1. apply `update` to the cached list immediately, 2. call the repository function,
  * 3. on error roll the cache back and show `errorMessage`, 4. always refetch to converge with the server.
+ * `invalidate` lists other keys that depend on the change (e.g. balances computed in SQL); they are refetched too.
+ * Mutations are not retried: a rejected write (constraint, trigger) rolls back once and shows the error.
  */
 export function useOptimisticMutation<TVars, TCache, TData = unknown>(options: {
   queryKey: QueryKey
@@ -12,6 +14,7 @@ export function useOptimisticMutation<TVars, TCache, TData = unknown>(options: {
   update: (cached: TCache, vars: TVars) => TCache
   errorMessage: string
   onSuccess?: (data: TData, vars: TVars) => void
+  invalidate?: QueryKey[]
 }) {
   const queryClient = useQueryClient()
   const { queryKey } = options
@@ -28,6 +31,11 @@ export function useOptimisticMutation<TVars, TCache, TData = unknown>(options: {
       toast(options.errorMessage, { tone: 'error' })
     },
     onSuccess: options.onSuccess,
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+    onSettled: () =>
+      Promise.all(
+        [queryKey, ...(options.invalidate ?? [])].map((key) =>
+          queryClient.invalidateQueries({ queryKey: key }),
+        ),
+      ),
   })
 }

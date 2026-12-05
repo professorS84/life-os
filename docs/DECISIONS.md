@@ -73,3 +73,21 @@ One line each. Append, do not rewrite history.
 - Restore (2026-12-04): `scripts/restore.mjs` (`npm run db:restore`) signs in as the owner with the publishable key, never a service-role key, so RLS applies and `user_id` comes from `auth.uid()`. It refuses any target that holds more than the trigger's seed rows, replaces those seed rows (settings updated, Inbox/labels/categories deleted then inserted from the file with their original ids), inserts in foreign-key order in batches of 500 (self-references parents first), checks row counts against the file, and on any error deletes what it wrote.
 - Test restore (2026-12-04) ran on a throwaway Supabase project. The test user was inserted straight into `auth.users` + `auth.identities` (Auth rejects `example.com` addresses, and a real domain would get confirmation mail). Migrations were applied as SQL, not via `db push`.
 - `account_balances` is read-only for `authenticated` (migration `account_balances_read_only`, 2026-12-05): Supabase default privileges grant new objects in `public` everything to `authenticated`, so revoking only from `public, anon` is not enough for views. `rls_check.sql` asserts it.
+
+## Finance slice 1 (2026-12-05)
+- Finance plan agreed with the owner: 3 slices (base, month analytics, recurring payments). Not now: budgets, currency conversion, bank sync, receipts, chart libraries.
+- RUB only in slice 1: new accounts are RUB, transfers between currencies are rejected by the trigger (`to_amount = amount`); the schema keeps a currency per account for later.
+- Transfers are neither income nor expense: they change balances only and are excluded from day / month totals and category breakdowns.
+- Account archive = existing `accounts.hidden` (no new column). Archived accounts leave pickers and the total; their history stays. Delete only works without transactions (FK restrict).
+- `initial_balance` = the balance when the account is created; no "as of" date. Operations before that moment are not entered.
+- Categories are flat (no `parent_id` in the UI), never hard-deleted, archived instead. A transaction may have no category («Без категории»).
+- Integrity in SQL: trigger `private.check_transaction` (currency = account currency, category kind = transaction kind, same-currency transfers). It raises `check_violation`, which PostgREST returns as 400.
+- Duplicate protection: the client generates the id once per opened form and inserts with `on conflict do nothing` (`upsert` + `ignoreDuplicates`). Resending creates nothing.
+- Mutations are never retried (`QueryClient` `mutations.retry: 0`): a rejected write rolls back once with a toast, no retry loop. Offline, a write waits for the network.
+- `useOptimisticMutation` got `invalidate`: extra keys refetched after a write (balances, totals, day totals are SQL-computed and not patched on the client).
+- The add-operation sheet has a submit button (exception to "no Save button"): the amount is typed key by key on an in-app keypad, so the iOS keyboard never covers the sheet and a half-typed amount is never written. Account and category sheets keep the write-on-blur pattern.
+- Operation date: a calendar date (`date`), defaulting to today in Europe/Moscow (`useToday`), so 00:30 stays on the new day. The date field does not allow future dates.
+- Default account in the sheet = account of the most recently created transaction (one small query), else the first active account.
+- `finance_check.sql` checks the money arithmetic on made-up data inside BEGIN/ROLLBACK; run it after finance migrations.
+- Day header totals come from `finance_day_totals` (SQL); the client only groups rows by day for display.
+

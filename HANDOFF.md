@@ -1,13 +1,13 @@
 # Handoff
 
-Updated: 2026-12-03, after the habits UI (M7, see "Habits UI (M7)"). Original build: 2026-11-16 (milestones M1 to M6).
+Updated: 2026-12-05, after finance slice 1 (see "Finance slice 1"). Original build: 2026-11-16 (milestones M1 to M6).
 
 ## State
 
 - `npm run lint && npm run build`: green.
-- Supabase project `life-os` (ref `pqhadixylpcyuftnnczg`, eu-central-1): 5 migrations applied, versions equal to the file names in `supabase/migrations/`. `supabase/tests/rls_check.sql` passed. No users exist yet.
+- Supabase project `life-os` (ref `pqhadixylpcyuftnnczg`, eu-central-1): versions equal the file names in `supabase/migrations/`.
 - Git: `main`, remote `origin` = public GitHub repo `professorS84/life-os` (Pages deploy). Nothing from `private/` or `.env*` is tracked (`.env.example` only).
-- Supabase: 10 migrations applied (last: `20261204222324_account_balances_read_only`). `rls_check.sql` passed after it.
+- Supabase: 11 migrations applied (last: `20261205001028_finance_core`). `rls_check.sql` and `finance_check.sql` passed after it.
 
 ## Done
 
@@ -124,3 +124,22 @@ Goal: anyone (a developer or another model) can rebuild the app and data from th
 - Not verified: `npm run db:push` through the CLI on a new project, signing into the built app on a restored project, `supabase db dump` / `pg_dump`.
 - Fixed (2026-12-05): on a fresh project `authenticated` kept INSERT/UPDATE/DELETE on the view `account_balances` (Supabase default privileges; the finance migration revoked only from `public, anon`). Migration `20261204222324_account_balances_read_only` revokes them; it is idempotent and a no-op on production (applied there through MCP, grants before and after identical: `REFERENCES, SELECT, TRIGGER, TRUNCATE`). `rls_check.sql` now asserts the view is read-only and passed on production. Not re-run on a fresh project (the test project is deleted).
 - Grants were compared between the fresh and the production project for `anon`, `authenticated` and `public` only, not for `service_role`.
+
+## Finance slice 1 (2026-12-05)
+
+Plan agreed with the owner (3 slices; defaults accepted: RUB only for now, no import from the old app, transfers are neither income nor expense, archive instead of delete, flat categories, recurring = expense/income only). Slices 2 (month analytics) and 3 (recurring payments) are in `docs/ROADMAP.md`.
+
+- **DB** (migration `finance_core`): trigger `check_transaction` (currency = account currency, transfers in one currency with `to_amount = amount`, category kind = transaction kind; `check_violation` → HTTP 400, never retried), view `balance_totals` (per currency, active accounts with `include_in_total`), RPC `finance_day_totals(from, to)`. No new tables or columns: export, `restore.mjs` unchanged.
+- **Checks**: `supabase/tests/finance_check.sql` (made-up accounts and amounts inside BEGIN/ROLLBACK: balances, total, day totals, resend without duplicate, 5 trigger rejections) and the extended `rls_check.sql` both passed on production, nothing left behind (accounts count 0 inside and after). Money helpers (`src/lib/money.ts`) checked with a throwaway Node script.
+- **UI** `src/features/finance/`: tabs «Операции» (`/finance`, month in `?m=` like habits), «Счета», «Категории».
+  - Операции: total balance, operations grouped by day with SQL day totals, «+» button opens `TransactionSheet`: Расход / Доход / Перевод, amount on its own keypad (desktop keyboard works too), category chips, account chips (default = account of the last entered operation), date chips Сегодня / Вчера / Позавчера + date field (no future dates), note. Tap an operation to edit or delete it.
+  - Счета: balances from `account_balances`, «Всего» from `balance_totals`, add (name, type, current balance), edit on blur, «Учитывать в общем итоге», archive (`accounts.hidden`) / return, delete only without operations (FK error → toast).
+  - Категории: list per kind, one-line add, sheet with emoji + name, archive / return.
+  - Eye button hides balances (`user_settings.hide_balances`), operation amounts stay visible.
+- Writes: client ids + `upsert(..., { ignoreDuplicates: true })` (= `on conflict do nothing`), mutations never retried (`App.tsx`), rollback + Russian toast on a rejected write; balances, totals, day totals refetched after each write (`invalidate` option of `useOptimisticMutation`).
+
+### Not verified
+
+- **Not run in a browser**: the built-in preview still refuses localhost (dev server was up), and the finance screens need the owner's sign-in on the production project, where test data must not be created. Lint, typecheck, build, SQL checks are green.
+- To check on the iPhone: Финансы → Счета: add a card and cash with current balances; Операции: «+», type an amount, pick a category, «Добавить» (should take a few seconds); the day header total and «Всего» update; edit and delete an operation; a transfer between accounts; the eye button; archive a category and an account; the keypad and sheet fit the screen above the home indicator.
+
