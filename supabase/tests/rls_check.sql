@@ -33,6 +33,9 @@ begin
   select id into v_inbox from public.projects where is_inbox;
   insert into public.tasks (project_id, title) values (v_inbox, 'rls test') returning id into v_task;
   insert into public.accounts (name) values ('rls test') returning id into v_account;
+  insert into public.transactions (kind, amount, currency, account_id, occurred_on) values ('expense', 100, 'RUB', v_account, date '2026-11-15');
+  select count(*) into n from public.finance_period_summary(date '2026-11-01', date '2026-12-01');
+  assert n = 1, 'A must see own period totals, got ' || n;
   select count(*) into n from public.habit_month_days(date '2026-11-01');
   assert n = 30, 'habit_month_days must return one row per day, got ' || n;
   -- Per-habit percent: active from the 21st of November = 10 active days, 2 logs (one before the start is ignored).
@@ -52,6 +55,10 @@ begin
   assert n = 0, 'B must not see A totals through the view';
   select count(*) into n from public.finance_day_totals(date '2000-01-01', date '2100-01-01');
   assert n = 0, 'B must not see A day totals';
+  select count(*) into n from public.finance_period_summary(date '2000-01-01', date '2100-01-01');
+  assert n = 0, 'B must not see A period totals';
+  select count(*) into n from public.finance_period_categories(date '2000-01-01', date '2100-01-01', 'expense');
+  assert n = 0, 'B must not see A category totals';
   begin
     insert into public.transactions (kind, amount, currency, account_id) values ('expense', 100, 'RUB', v_account);
     raise exception 'B wrote a transaction to an account owned by A';
@@ -99,6 +106,16 @@ begin
   exception when insufficient_privilege then null;
   end;
   begin
+    perform public.finance_period_summary(date '2026-11-01', date '2026-12-01');
+    raise exception 'anon can execute finance_period_summary';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.finance_period_categories(date '2026-11-01', date '2026-12-01', 'expense');
+    raise exception 'anon can execute finance_period_categories';
+  exception when insufficient_privilege then null;
+  end;
+  begin
     select count(*) into n from public.balance_totals;
     raise exception 'anon can read balance_totals';
   exception when insufficient_privilege then null;
@@ -120,6 +137,7 @@ begin
   end;
 
   execute 'reset role';
+  delete from public.transactions where user_id in (a, b);
   delete from auth.users where id in (a, b);
   raise notice 'RLS check passed';
 end $$;

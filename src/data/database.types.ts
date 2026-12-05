@@ -1230,6 +1230,31 @@ export type Database = {
           income: number
         }[]
       }
+      finance_period_categories: {
+        Args: {
+          p_account_id?: string
+          p_from: string
+          p_kind: string
+          p_to: string
+        }
+        Returns: {
+          amount: number
+          category_id: string
+          currency: string
+          operations: number
+          percent: number
+        }[]
+      }
+      finance_period_summary: {
+        Args: { p_account_id?: string; p_from: string; p_to: string }
+        Returns: {
+          adjustment_in: number
+          adjustment_out: number
+          currency: string
+          expense: number
+          income: number
+        }[]
+      }
       habit_month_days: {
         Args: { p_month: string }
         Returns: {
