@@ -7,6 +7,7 @@ import { useSessionUser } from '@/features/auth/session'
 import { AccountsPage } from '@/features/finance/AccountsPage'
 import { CategoriesPage } from '@/features/finance/CategoriesPage'
 import { OperationsPage } from '@/features/finance/OperationsPage'
+import { OverviewPage } from '@/features/finance/OverviewPage'
 import { FinanceLayout } from '@/features/finance/parts'
 import { GoalsPage } from '@/features/habits/GoalsPage'
 import { HabitsLayout } from '@/features/habits/HabitsLayout'
@@ -84,7 +85,8 @@ export function App() {
               <Route path="goals" element={<GoalsPage />} />
             </Route>
             <Route path="finance" element={<FinanceLayout />}>
-              <Route index element={<OperationsPage />} />
+              <Route index element={<OverviewPage />} />
+              <Route path="operations" element={<OperationsPage />} />
               <Route path="accounts" element={<AccountsPage />} />
               <Route path="categories" element={<CategoriesPage />} />
             </Route>

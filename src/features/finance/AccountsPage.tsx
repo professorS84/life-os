@@ -1,13 +1,14 @@
-import { Archive, ArchiveRestore, Plus, Scale, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowLeftRight, History, Plus, Scale, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import type { Account, AccountPatch } from '@/data/finance'
+import type { Account, AccountPatch, Transaction } from '@/data/finance'
 import { cn } from '@/lib/cn'
-import { useToday } from '@/lib/dates'
+import { startOfMonth, useToday } from '@/lib/dates'
 import { currencySymbol, formatMoney, listCurrencies, parseBalance } from '@/lib/money'
 import { toast } from '@/lib/toast'
 import { Button, Input } from '@/ui/controls'
-import { Empty, Page } from '@/ui/Page'
+import { Empty, ErrorState, Loading, Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
+import { OperationList } from './OperationList'
 import {
   ACCOUNT_TYPES,
   accountIcon,
@@ -21,19 +22,28 @@ import {
   useBalances,
   useBalanceTotals,
   useAccountUsage,
+  useCategories,
   useCreateAccount,
   useDeleteAccount,
   useSetAccountBalance,
+  useTransfers,
   useUpdateAccount,
+  monthRange,
+  TRANSFER_HISTORY_LIMIT,
 } from './queries'
+import { TransactionSheet } from './TransactionSheet'
 
 /** Accounts with balances (SQL view), the total, and the archive. */
 export function AccountsPage() {
+  const today = useToday()
   const accounts = useAccounts()
   const balances = useBalances()
   const totals = useBalanceTotals()
   // null = closed, 'new' = create form, otherwise the id of the account being edited.
   const [sheet, setSheet] = useState<string | null>(null)
+  const [history, setHistory] = useState(false)
+  // The transfer form: 'new' = create, otherwise the transfer being edited.
+  const [transfer, setTransfer] = useState<'new' | Transaction | null>(null)
 
   return (
     <Page title="Счета" actions={<HideBalancesButton />}>
@@ -84,9 +94,19 @@ export function AccountsPage() {
                   {active.map(row)}
                 </ul>
               )}
-              <Button className="mt-2" onClick={() => setSheet('new')}>
-                <Plus size={16} /> Добавить счёт
-              </Button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button onClick={() => setSheet('new')}>
+                  <Plus size={16} /> Добавить счёт
+                </Button>
+                {active.length > 1 && (
+                  <Button onClick={() => setTransfer('new')}>
+                    <ArrowLeftRight size={16} /> Создать перевод
+                  </Button>
+                )}
+                <Button onClick={() => setHistory(true)}>
+                  <History size={16} /> История переводов
+                </Button>
+              </div>
               {archived.length > 0 && (
                 <details className="mt-6">
                   <summary className="text-muted cursor-pointer text-sm">
@@ -102,7 +122,66 @@ export function AccountsPage() {
         }}
       </QueriesGate>
       <AccountSheet id={sheet} onClose={() => setSheet(null)} />
+      <TransferHistory
+        open={history}
+        onOpen={(t) => {
+          setHistory(false)
+          setTransfer(t)
+        }}
+        onClose={() => setHistory(false)}
+      />
+      <TransactionSheet
+        open={transfer !== null}
+        transaction={transfer === 'new' ? null : transfer}
+        kind="transfer"
+        range={monthRange(
+          startOfMonth(transfer && transfer !== 'new' ? transfer.occurred_on : today),
+        )}
+        onClose={() => setTransfer(null)}
+      />
     </Page>
+  )
+}
+
+/** The latest transfers between accounts; tapping one opens it for editing. */
+function TransferHistory(props: {
+  open: boolean
+  onOpen: (t: Transaction) => void
+  onClose: () => void
+}) {
+  const transfers = useTransfers(props.open)
+  const accounts = useAccounts().data ?? []
+  const categories = useCategories().data ?? []
+  let body
+  if (transfers.data) {
+    body = (
+      <>
+        <OperationList
+          transactions={transfers.data}
+          dayTotals={[]}
+          accounts={accounts}
+          categories={categories}
+          perspective={null}
+          onOpen={props.onOpen}
+          emptyText="Переводов пока нет"
+        />
+        {transfers.data.length === TRANSFER_HISTORY_LIMIT && (
+          <p className="text-faint mt-3 text-xs">
+            Показаны последние {TRANSFER_HISTORY_LIMIT}. Более старые есть на «Операциях».
+          </p>
+        )}
+      </>
+    )
+  } else if (transfers.isError) {
+    body = <ErrorState error={transfers.error} onRetry={() => void transfers.refetch()} />
+  } else {
+    body = <Loading />
+  }
+  return (
+    <Sheet open={props.open} onClose={props.onClose}>
+      <h2 className="mb-3 text-lg font-medium">История переводов</h2>
+      {body}
+    </Sheet>
   )
 }
 

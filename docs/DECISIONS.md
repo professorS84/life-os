@@ -124,3 +124,14 @@ One line each. Append, do not rewrite history.
 - iPhone: push works only in the home-screen PWA (iOS 16.4+); the subscribe call is the first await in the tap handler, with the registration and key loaded on screen open. Subscriptions rejected by the push service (404 / 410) are deleted by the server; the screen re-saves a live one.
 - `push_deliveries` is not exported (a 60-day send log); `push_subscriptions` stays out of the export as before.
 - Telegram as a backup channel: later.
+
+## Finance slice 2 «Обзор», stage C (2026-12-05)
+- Two SQL functions do all the arithmetic: `finance_period_summary` (expense, income, adjustments in / out per currency) and `finance_period_categories` (sum, count and whole percent per category). The client only picks the currency and computes the change against the previous period (two numbers).
+- Percents are whole numbers by the largest remainder method, so the list always adds up to exactly 100; the donut arcs use the exact amounts. A share under 1% shows as «<1%».
+- Periods are half-open `[from, to)` computed on the client: day, week from Monday, month, year, custom (both days included; the arrows move it by its own length). The comparison period is the previous one of the same kind. The period kind is remembered on the device; day / week / month / year reopen on the current one.
+- Only expense and income count. Transfers never do; balance adjustments are shown apart as «Не учтено (корректировки)» (+ and − separately), outside the donut and totals.
+- One currency at a time, no conversion. The «Итого ▾» choice is the same stored view as on «Операции»; with several currencies the switch sets the view to that currency, «Итого» shows RUB first. «Итого» covers all accounts, including archived ones and ones not counted in the balance total (spending from savings is still spending).
+- «Обзор» is the first finance tab (`/finance`); «Операции» moved to `/finance/operations`.
+- «Создать перевод» on «Счета» opens the same transaction sheet with kind preset; «История переводов» lists the last 200 transfers (older ones are on «Операции» by month).
+- The SVG donut is hand-written (circles with dash arrays), no chart library.
+

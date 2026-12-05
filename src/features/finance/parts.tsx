@@ -32,7 +32,8 @@ export const accountIcon = (type: string): LucideIcon =>
   ACCOUNT_TYPES.find((t) => t.value === type)?.icon ?? Wallet
 
 const TABS = [
-  { to: '/finance', label: 'Операции', end: true },
+  { to: '/finance', label: 'Обзор', end: true },
+  { to: '/finance/operations', label: 'Операции', end: false },
   { to: '/finance/accounts', label: 'Счета', end: false },
   { to: '/finance/categories', label: 'Категории', end: false },
 ]

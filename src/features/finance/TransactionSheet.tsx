@@ -23,7 +23,7 @@ import {
   useUpdateTransaction,
 } from './queries'
 
-type EntryKind = Exclude<TransactionKind, 'adjustment'>
+export type EntryKind = Exclude<TransactionKind, 'adjustment'>
 
 const KINDS: Array<{ value: EntryKind; label: string }> = [
   { value: 'expense', label: 'Расход' },
@@ -137,6 +137,8 @@ export function TransactionSheet(props: {
   range: DateRange
   /** Account picked on the Operations screen: the default for a new operation. */
   accountId?: string | null
+  /** Kind a new operation starts with («Создать перевод» on the accounts screen). */
+  kind?: EntryKind
   onClose: () => void
 }) {
   const t = props.transaction
@@ -150,6 +152,7 @@ export function TransactionSheet(props: {
           transaction={t}
           range={props.range}
           preferredAccountId={props.accountId ?? null}
+          initialKind={props.kind ?? 'expense'}
           onClose={props.onClose}
         />
       )}
@@ -223,6 +226,7 @@ function TransactionForm(props: {
   transaction: Transaction | null
   range: DateRange
   preferredAccountId: string | null
+  initialKind: EntryKind
   onClose: () => void
 }) {
   const { transaction, range, onClose } = props
@@ -235,7 +239,9 @@ function TransactionForm(props: {
   const remove = useDeleteTransaction(range)
 
   const active = accounts.filter((a) => !a.hidden)
-  const [kind, setKind] = useState<EntryKind>((transaction?.kind as EntryKind) ?? 'expense')
+  const [kind, setKind] = useState<EntryKind>(
+    (transaction?.kind as EntryKind | undefined) ?? props.initialKind,
+  )
   const [amount, setAmount] = useState(
     transaction ? amountToInput(transaction.amount, transaction.currency) : '',
   )

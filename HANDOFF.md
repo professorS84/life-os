@@ -1,13 +1,14 @@
 # Handoff
 
-Updated: 2026-12-05, after stage B (push reminders for tasks). Original build: 2026-11-16 (milestones M1 to M6).
+Updated: 2026-12-05, after stage C (finance slice 2 «Обзор»). Original build: 2026-11-16 (milestones M1 to M6).
 
 ## Где остановились и что дальше
 
 - **Сделано 2026-12-05, этап A**: тестовые финансовые данные удалены из боевой базы (категории и другие модули не тронуты); на «Операциях» выбор «Итого ▾» (итог по валютам, «Итого в XXX», каждый счёт с остатком, выбор запоминается на устройстве); срез 1.1b: сетка категорий с цветными иконками, калькулятор «+/−» на клавиатуре, чип «Последняя» (дата последней введённой операции).
 - **Сделано 2026-12-05, этап B**: push-напоминания по задачам. Кнопка «Включить уведомления» и «Тестовое» в «Ещё», выбор «Когда напоминать». Напоминание приходит по каждой открытой задаче со временем, в том числе повторяющейся.
-- **Сейчас**: владелец проверяет этап B на iPhone (чеклист в разделе «Push reminders, stage B» ниже). Срез 2 «Обзор» начинать только после его слова.
-- **Очередь** (подробно в `docs/ROADMAP.md`, раздел «Очередь»): финансы срез 2 «Обзор» (только после слова владельца), срез 3 регулярные платежи, календарь, отчёты, теги, объединение категорий, автобэкапы, Telegram как резерв для напоминаний.
+- **Сделано 2026-12-05, этап C**: финансы срез 2 «Обзор» (новая первая вкладка): расходы / доходы за день, неделю (с понедельника), месяц, год или свой период со стрелками; фильтр «Итого» / счёт (тот же выбор, что на «Операциях»), переключатель валюты; кольцевая диаграмма и список категорий с суммой и %, сравнение с прошлым таким же периодом; категория открывает свои операции; «Не учтено (корректировки)» отдельной строкой. На «Счетах»: «Создать перевод» и «История переводов».
+- **Сейчас**: владелец проверяет этап B (push) и этап C («Обзор») на iPhone, чеклисты ниже в разделах «Push reminders, stage B» и «Finance slice 2, stage C». Срез 3 не начинать без слова владельца.
+- **Очередь** (подробно в `docs/ROADMAP.md`, раздел «Очередь»): срез 3 регулярные платежи, календарь, отчёты, теги, объединение категорий, автобэкапы, Telegram как резерв для напоминаний.
 - **Перед любой миграцией**: напомнить владельцу сделать экспорт («Ещё» → «Экспорт») и дождаться подтверждения.
 
 ## State
@@ -15,7 +16,7 @@ Updated: 2026-12-05, after stage B (push reminders for tasks). Original build: 2
 - `npm run lint && npm run build`: green.
 - Supabase project `life-os` (ref `pqhadixylpcyuftnnczg`, eu-central-1): versions equal the file names in `supabase/migrations/`.
 - Git: `main`, remote `origin` = public GitHub repo `professorS84/life-os` (Pages deploy). Nothing from `private/` or `.env*` is tracked (`.env.example` only).
-- Supabase: 14 migrations applied (last: `20261205190748_push_reminders`). `rls_check.sql`, `push_check.sql` passed after it; `finance_check.sql` after the previous one. Edge Function `push` deployed (version 1, `verify_jwt` off). pg_cron job `push-tick` runs every minute.
+- Supabase: 15 migrations applied (last: `20261205200244_finance_overview`). `rls_check.sql` and `overview_check.sql` passed after it; `push_check.sql` and `finance_check.sql` after earlier ones. Edge Function `push` deployed (version 1, `verify_jwt` off). pg_cron job `push-tick` runs every minute.
 
 ## Done
 
@@ -197,3 +198,21 @@ What existed: tables `reminders` (3 imported rows, absolute moments, never deliv
 
 - **No real push was delivered yet**: there is no subscription until the owner enables it on the phone, and writing a throwaway subscription to production was refused. The send step (`web-push` inside Deno) runs for the first time with the owner's test. If it fails, «Ещё» shows the error text from `push_deliveries.error`; function logs are in Supabase → Edge Functions → push → Logs.
 - To check on the iPhone (Life OS opened from the home-screen icon, iOS 16.4+): «Ещё» → «Включить уведомления» → allow; «Тестовое» → a notification within a minute, the status line says «отправлено»; tap it → the app opens. Create a task for today with a time 3–4 minutes ahead → a notification at that time («Срок HH:MM»). Switch «Когда напоминать» to «За 10 мин» and try again. A recurring task with a time: complete it, the next occurrence reminds on its day. Close the app fully before the reminder: it still arrives. «Выключить» → no more notifications on this device.
+
+## Finance slice 2, stage C (2026-12-05)
+
+- **DB** (migration `finance_overview`, functions only, no table change): `finance_period_summary(from, to, account)` → per currency expense, income, adjustments in / out; `finance_period_categories(from, to, kind, account)` → per category sum, operation count and a whole percent (largest remainder: the percents of a currency add up to exactly 100). Half-open range, transfers never count, adjustments only in the summary.
+- **Client**: tab «Обзор» first (`/finance`), «Операции» moved to `/finance/operations`. `OverviewPage.tsx` (kind switch, period chips + arrows, view picker shared with «Операции», currency switch, SVG donut, category rows with share bar, comparison with the previous period, category operations sheet, custom period sheet), `period.ts` (ranges, labels, remembered kind), `ViewPicker.tsx` and `OperationList.tsx` (moved out of `OperationsPage.tsx`, now shared). «Счета»: «Создать перевод» (same transaction sheet, starts as a transfer) and «История переводов» (last 200, tap to edit). `TransactionSheet` got a `kind` prop.
+- **Checks**: migration dry-run with `overview_check.sql` inside BEGIN/ROLLBACK, then applied; afterwards `overview_check.sql` (week Mon–Sun borders, previous week, day, year borders, shares 34+33+33 and 88+6+6 add up to 100, transfer not counted, adjustments apart, USD apart, account filter) and the extended `rls_check.sql` (B sees nothing, anon cannot call either function) passed on production, no test users left. Period math (`period.ts`) checked with a throwaway script: week from Monday on Mon / Sat / Sun, previous week / month / year, custom range swap and shift.
+
+### Not verified
+
+- The screens were not opened in a browser here (the app needs the owner's sign-in). To check on the phone:
+  - «Финансы» opens on «Обзор». Add a couple of expenses in two categories: the donut shows two colors, the percents add up to 100, the total in the middle equals the sum.
+  - «Неделя»: the label is Monday – Sunday; arrows move by a week; «Месяц», «Год», «День» likewise; «Период» asks for two dates.
+  - Comparison line under the donut («к прошлой неделе» etc.); a category row shows «+N% к прошлому» when it had spending before.
+  - Tap a category → its operations of the period; tap one → the usual edit sheet.
+  - «Итого ▾» → pick an account: numbers change to that account only; the choice is the same on «Операции».
+  - Make a transfer: it changes neither «Расходы» nor «Доходы». Change a balance on «Счета» → «Не учтено (корректировки)» appears with that amount.
+  - «Счета» → «Создать перевод» opens the sheet on «Перевод»; «История переводов» lists it.
+

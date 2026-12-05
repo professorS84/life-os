@@ -216,6 +216,94 @@ export async function listDayTotals(input: {
   )
 }
 
+// ---- Overview (slice 2) ----
+
+/** Expense, income and balance adjustments of a period in one currency (SQL). */
+export interface PeriodSummary {
+  currency: string
+  expense: number
+  income: number
+  adjustment_in: number
+  adjustment_out: number
+}
+/** Sum of one category in a period; `percent` is a whole share, the shares of a currency add up to 100. */
+export interface CategoryShare {
+  currency: string
+  category_id: string | null
+  amount: number
+  operations: number
+  percent: number
+}
+
+export async function getPeriodSummary(input: {
+  range: DateRange
+  accountId: string | null
+}): Promise<PeriodSummary[]> {
+  return unwrap(
+    await supabase.rpc('finance_period_summary', {
+      p_from: input.range.from,
+      p_to: input.range.to,
+      ...(input.accountId ? { p_account_id: input.accountId } : {}),
+    }),
+  )
+}
+
+export async function listCategoryShares(input: {
+  range: DateRange
+  kind: CategoryKind
+  accountId: string | null
+}): Promise<CategoryShare[]> {
+  const rows = unwrap(
+    await supabase.rpc('finance_period_categories', {
+      p_from: input.range.from,
+      p_to: input.range.to,
+      p_kind: input.kind,
+      ...(input.accountId ? { p_account_id: input.accountId } : {}),
+    }),
+  )
+  // The generated type misses that the «Без категории» row has a null id.
+  return rows.map((r) => ({ ...r, category_id: (r.category_id as string | null) ?? null }))
+}
+
+/** Operations of one category (null = «Без категории») in a period, newest first. */
+export async function listCategoryTransactions(input: {
+  range: DateRange
+  kind: CategoryKind
+  categoryId: string | null
+  currency: string
+  accountId: string | null
+}): Promise<Transaction[]> {
+  let query = supabase
+    .from('transactions')
+    .select('*')
+    .eq('kind', input.kind)
+    .eq('currency', input.currency)
+    .gte('occurred_on', input.range.from)
+    .lt('occurred_on', input.range.to)
+  query = input.categoryId
+    ? query.eq('category_id', input.categoryId)
+    : query.is('category_id', null)
+  if (input.accountId) query = query.eq('account_id', input.accountId)
+  return unwrap(
+    await query
+      .order('occurred_on', { ascending: false })
+      .order('created_at', { ascending: false }),
+  )
+}
+
+/** The latest transfers between accounts, newest first. */
+export async function listTransfers(limit: number): Promise<Transaction[]> {
+  return unwrap(
+    await supabase
+      .from('transactions')
+      .select('*')
+      .eq('kind', 'transfer')
+      .order('occurred_on', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(limit),
+  )
+}
+
 export interface LastEntry {
   account_id: string
   occurred_on: string

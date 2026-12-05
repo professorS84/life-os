@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   countAccountUsage,
   countCategoryUsage,
@@ -10,12 +10,16 @@ import {
   deleteTransaction,
   getHideBalances,
   getLastEntry,
+  getPeriodSummary,
   listAccounts,
   listBalances,
   listBalanceTotals,
   listCategories,
+  listCategoryShares,
+  listCategoryTransactions,
   listDayTotals,
   listTransactions,
+  listTransfers,
   setAccountBalance,
   setHideBalances,
   updateAccount,
@@ -25,6 +29,7 @@ import {
   type AccountBalance,
   type AccountPatch,
   type Category,
+  type CategoryKind,
   type CategoryPatch,
   type DateRange,
   type NewAccount,
@@ -50,8 +55,35 @@ export const financeKeys = {
   days: (r: DateRange, accountId: string | null) =>
     ['finance', 'days', r.from, r.to, accountId ?? 'all'] as const,
   lastEntry: ['finance', 'last-entry'] as const,
+  /** Everything computed from transactions for «Обзор» and the transfer history. */
+  reports: ['finance', 'reports'] as const,
+  summary: (r: DateRange, accountId: string | null) =>
+    ['finance', 'reports', 'summary', r.from, r.to, accountId ?? 'all'] as const,
+  shares: (r: DateRange, kind: CategoryKind, accountId: string | null) =>
+    ['finance', 'reports', 'shares', r.from, r.to, kind, accountId ?? 'all'] as const,
+  categoryOps: (input: CategoryOpsInput) =>
+    [
+      'finance',
+      'reports',
+      'category-ops',
+      input.range.from,
+      input.range.to,
+      input.kind,
+      input.categoryId ?? 'none',
+      input.currency,
+      input.accountId ?? 'all',
+    ] as const,
+  transfers: ['finance', 'reports', 'transfers'] as const,
   hideBalances: ['settings', 'hide-balances'] as const,
   usage: (kind: 'account' | 'category', id: string) => ['finance', 'usage', kind, id] as const,
+}
+
+export interface CategoryOpsInput {
+  range: DateRange
+  kind: CategoryKind
+  categoryId: string | null
+  currency: string
+  accountId: string | null
 }
 
 /** [first day of the month, first day of the next month). */
@@ -72,6 +104,33 @@ export const useDayTotals = (range: DateRange, accountId: string | null = null) 
   })
 export const useLastEntry = () =>
   useQuery({ queryKey: financeKeys.lastEntry, queryFn: getLastEntry })
+export const usePeriodSummary = (range: DateRange, accountId: string | null) =>
+  useQuery({
+    queryKey: financeKeys.summary(range, accountId),
+    queryFn: () => getPeriodSummary({ range, accountId }),
+    // Moving between periods keeps the old numbers on screen until the new ones arrive.
+    placeholderData: keepPreviousData,
+  })
+export const useCategoryShares = (range: DateRange, kind: CategoryKind, accountId: string | null) =>
+  useQuery({
+    queryKey: financeKeys.shares(range, kind, accountId),
+    queryFn: () => listCategoryShares({ range, kind, accountId }),
+    placeholderData: keepPreviousData,
+  })
+export const useCategoryTransactions = (input: CategoryOpsInput, enabled: boolean) =>
+  useQuery({
+    queryKey: financeKeys.categoryOps(input),
+    queryFn: () => listCategoryTransactions(input),
+    enabled,
+  })
+/** The latest transfers (the history on «Счета»). */
+export const TRANSFER_HISTORY_LIMIT = 200
+export const useTransfers = (enabled: boolean) =>
+  useQuery({
+    queryKey: financeKeys.transfers,
+    queryFn: () => listTransfers(TRANSFER_HISTORY_LIMIT),
+    enabled,
+  })
 export const useHideBalances = () =>
   useQuery({ queryKey: financeKeys.hideBalances, queryFn: getHideBalances })
 
@@ -97,6 +156,7 @@ const AFTER_TRANSACTION = [
   financeKeys.totals,
   financeKeys.allDays,
   financeKeys.lastEntry,
+  financeKeys.reports,
 ]
 const AFTER_ACCOUNT = [financeKeys.balances, financeKeys.totals]
 
@@ -204,7 +264,12 @@ export function useSetAccountBalance() {
     update: (list, { accountId, target }) =>
       list.map((b) => (b.account_id === accountId ? { ...b, balance: target } : b)),
     errorMessage: 'Не удалось изменить остаток',
-    invalidate: [financeKeys.totals, ['finance', 'transactions'], financeKeys.lastEntry],
+    invalidate: [
+      financeKeys.totals,
+      ['finance', 'transactions'],
+      financeKeys.lastEntry,
+      financeKeys.reports,
+    ],
   })
 }
 
