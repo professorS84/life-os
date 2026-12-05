@@ -9,6 +9,7 @@ import { setTheme, useTheme, type Theme } from '@/lib/theme'
 import { toast } from '@/lib/toast'
 import { Button } from '@/ui/controls'
 import { Page } from '@/ui/Page'
+import { NotificationsSection } from './Notifications'
 
 const THEMES: Array<{ value: Theme; label: string }> = [
   { value: 'dark', label: 'Тёмная' },
@@ -57,6 +58,8 @@ export function MorePage(props: { email: string }) {
           ))}
         </div>
       </section>
+
+      <NotificationsSection />
 
       <section className="border-line bg-surface mt-3 flex items-center justify-between gap-3 rounded-lg border p-3">
         <div className="min-w-0">

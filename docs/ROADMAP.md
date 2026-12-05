@@ -4,10 +4,10 @@ Remaining work, split by the model that should do it. Every task ends with `npm 
 
 ## Очередь (обновлено 2026-12-05)
 
-Сделано: задачи, привычки (M7), финансы срезы 1, 1.1a, 1.1b и выбор счёта на «Операциях».
+Сделано: задачи, привычки (M7), финансы срезы 1, 1.1a, 1.1b и выбор счёта на «Операциях», push-напоминания по задачам со временем (этап B, ждёт проверки на iPhone).
 
 Дальше по порядку:
-1. **Push-напоминания по задачам** (этап B, в работе): Web Push через Edge Function и pg_cron, кнопка в «Ещё», тестовое уведомление, повторяющиеся задачи.
+1. **Проверка push на iPhone** владельцем, исправления по итогам. Потом по желанию: свои напоминания у задачи (несколько, в любое время), напоминания о регулярных платежах.
 2. **Финансы срез 2 «Обзор»** (только после слова владельца): период день / неделя / месяц / год / свой, кольцевая диаграмма по категориям, фильтр счёта, переход к операциям, история переводов.
 3. **Финансы срез 3**: регулярные платежи, «Скоро платить», «Оплатить».
 4. **Календарь**.
@@ -22,7 +22,7 @@ Remaining work, split by the model that should do it. Every task ends with `npm 
 1. **Recurrence engine.** Replace `src/lib/recurrence.ts` with full RRULE support (BYMONTHDAY, last day of month, COUNT/UNTIL, "every N days after completion"), plus a custom-rule editor in the task sheet. Accept: unit-style checks for month-end and DST-free date math; existing presets keep working; `complete_task` contract unchanged.
 2. **Import scripts** (Node, run locally, read from `private/`): Todoist CSV → projects/sections/tasks/labels; `private/SEED_habits_goals.yaml` → habits, month plan, monthly goals + criteria, annual goals, `habit_rules`; Google Sheets xlsx → `habit_logs` history. Accept: idempotent re-run, dry-run flag, nothing from `private/` committed, counts printed.
 3. **Habit analytics SQL, part 2.** Weekly rating (strong / medium / minimal days against `habit_rules.week_target`), "two weak days in a row" warning, criteria progress from linked habits. Accept: SQL functions with `security invoker`, covered in `rls_check.sql`, numbers match a hand-checked month.
-4. **Reminders delivery.** Web Push subscription flow (VAPID), Edge Function sender, pg_cron every minute over `reminders`, optional Telegram channel; reminders created from task due time, events and recurring payments. Accept: push arrives on an installed phone PWA; `sent_at` set once; grants for `service_role` added explicitly.
+4. **Reminders delivery.** Done for tasks (stage B, 2026-12-05): Web Push via the `push` Edge Function, pg_cron every minute, Vault secrets, test button. Left: per-task custom reminders UI, events and recurring payments, Telegram channel.
 5. **Offline write queue.** Persist mutations (TanStack Query persistence or a custom queue in IndexedDB) and replay on reconnect with conflict rule "last write wins by `updated_at`". Accept: create/complete a task in airplane mode, it syncs after reconnect without duplicates.
 6. **Timezone from settings.** Replace the `APP_TZ` constant with `user_settings.timezone`; sync theme and week start with `user_settings`. Accept: changing timezone in settings moves "today" correctly.
 

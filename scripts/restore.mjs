@@ -19,7 +19,8 @@ import { createClient } from '@supabase/supabase-js'
 /**
  * Every exported table in foreign-key order: a table comes after the tables it references.
  * `parent` names a self-reference, rows are then inserted parents first.
- * Keep in sync with EXPORT_TABLES in src/data/export.ts.
+ * Keep in sync with EXPORT_TABLES in src/data/export.ts (push_subscriptions and push_deliveries are
+ * not exported on purpose).
  */
 const TABLES = [
   { name: 'user_settings' },

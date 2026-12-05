@@ -41,6 +41,8 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+          // Push and notification-click handlers live in public/push-handler.js.
+          importScripts: ['push-handler.js'],
           runtimeCaching: [
             {
               // Cached reads: last successful GET of each REST/RPC URL is served when offline.

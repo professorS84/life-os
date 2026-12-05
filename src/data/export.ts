@@ -5,7 +5,8 @@ type TableName = keyof Database['public']['Tables']
 
 /**
  * Everything the user owns, table by table. `push_subscriptions` is deliberately absent: it holds
- * device endpoints and push keys, which are secrets and useless outside this device.
+ * device endpoints and push keys, which are secrets and useless outside this device. `push_deliveries`
+ * is absent too: it is a short-lived send log (60 days), rebuilt by the server.
  * Ordering is by a stable key so paging below never skips or repeats a row.
  */
 const EXPORT_TABLES: ReadonlyArray<{ table: TableName; order: string[] }> = [

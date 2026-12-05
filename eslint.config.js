@@ -28,4 +28,8 @@ export default tseslint.config(
     },
   },
   { files: ['src/data/**/*.ts'], rules: { 'no-restricted-imports': 'off' } },
+  // Supabase Edge Functions run on Deno, outside the Vite build.
+  { files: ['supabase/functions/**/*.ts'], languageOptions: { globals: { Deno: 'readonly' } } },
+  // Service worker additions in public/ (imported by the generated sw.js).
+  { files: ['public/**/*.js'], languageOptions: { globals: globals.serviceworker } },
 )
