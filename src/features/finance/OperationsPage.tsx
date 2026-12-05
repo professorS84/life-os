@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Plus } from 'lucide-react'
+import { ArrowLeftRight, Plus, Scale } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { Account, Category, DayTotal, Transaction } from '@/data/finance'
@@ -115,6 +115,7 @@ function DayList(props: {
     else groups.push({ day: t.occurred_on, items: [t] })
   }
   const accountName = new Map(props.accounts.map((a) => [a.id, a.name]))
+  const accountCurrency = new Map(props.accounts.map((a) => [a.id, a.currency]))
   const category = new Map(props.categories.map((c) => [c.id, c]))
 
   return (
@@ -146,14 +147,30 @@ function DayList(props: {
             {group.items.map((t) => {
               const c = t.category_id ? category.get(t.category_id) : undefined
               const isTransfer = t.kind === 'transfer'
+              const isAdjustment = t.kind === 'adjustment'
               const title = isTransfer
                 ? 'Перевод'
-                : c
-                  ? `${c.icon ? c.icon + ' ' : ''}${c.name}`
-                  : 'Без категории'
+                : isAdjustment
+                  ? 'Корректировка остатка'
+                  : c
+                    ? `${c.icon ? c.icon + ' ' : ''}${c.name}`
+                    : 'Без категории'
               const sub = isTransfer
                 ? `${accountName.get(t.account_id) ?? '?'} → ${accountName.get(t.to_account_id ?? '') ?? '?'}`
                 : accountName.get(t.account_id)
+              const toCurrency = t.to_account_id ? accountCurrency.get(t.to_account_id) : undefined
+              const amountText =
+                isTransfer && toCurrency && toCurrency !== t.currency && t.to_amount !== null
+                  ? `${formatMoney(t.amount, t.currency)} → ${formatMoney(t.to_amount, toCurrency)}`
+                  : formatMoney(
+                      t.amount,
+                      t.currency,
+                      t.kind === 'income' || (isAdjustment && t.amount > 0)
+                        ? { sign: '+' }
+                        : t.kind === 'expense'
+                          ? { sign: '-' }
+                          : {},
+                    )
               return (
                 <li key={t.id}>
                   <button
@@ -162,6 +179,7 @@ function DayList(props: {
                     className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
                   >
                     {isTransfer && <ArrowLeftRight size={16} className="text-muted shrink-0" />}
+                    {isAdjustment && <Scale size={16} className="text-muted shrink-0" />}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{title}</span>
                       <span className="text-faint block truncate text-xs">
@@ -172,18 +190,10 @@ function DayList(props: {
                       className={cn(
                         'shrink-0 tabular-nums',
                         t.kind === 'income' && 'text-accent',
-                        isTransfer && 'text-muted',
+                        (isTransfer || isAdjustment) && 'text-muted',
                       )}
                     >
-                      {formatMoney(
-                        t.amount,
-                        t.currency,
-                        t.kind === 'income'
-                          ? { sign: '+' }
-                          : t.kind === 'expense'
-                            ? { sign: '-' }
-                            : {},
-                      )}
+                      {amountText}
                     </span>
                   </button>
                 </li>

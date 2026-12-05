@@ -1,11 +1,18 @@
-import { Archive, ArchiveRestore } from 'lucide-react'
+import { Archive, ArchiveRestore, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Category, CategoryKind, CategoryPatch } from '@/data/finance'
+import { toast } from '@/lib/toast'
 import { Button, Input } from '@/ui/controls'
 import { Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
 import { QueriesGate } from './parts'
-import { useCategories, useCreateCategory, useUpdateCategory } from './queries'
+import {
+  useCategories,
+  useCategoryUsage,
+  useCreateCategory,
+  useDeleteCategory,
+  useUpdateCategory,
+} from './queries'
 
 const SECTIONS: Array<{ kind: CategoryKind; title: string }> = [
   { kind: 'expense', title: 'Расходы' },
@@ -129,7 +136,36 @@ function CategorySheet(props: { id: string | null; onClose: () => void }) {
 /** No Save button: name and emoji commit on blur, archive writes at once. */
 function CategoryForm({ category, onClose }: { category: Category; onClose: () => void }) {
   const update = useUpdateCategory()
+  const remove = useDeleteCategory()
+  const usage = useCategoryUsage(category.id)
   const save = (patch: CategoryPatch) => update.mutate({ id: category.id, patch })
+
+  // Deleting a used category would leave its operations without a category: archive instead.
+  function onDelete() {
+    const count = usage.data
+    if (count === undefined) {
+      toast('Проверяю, есть ли операции в категории. Попробуйте через секунду.')
+      return
+    }
+    if (count > 0) {
+      if (category.archived) {
+        window.alert(
+          `В категории ${count} операций. Удалить нельзя, история пропадёт. Она уже в архиве.`,
+        )
+        return
+      }
+      if (
+        window.confirm(
+          `В категории ${count} операций. Удалить нельзя, история пропадёт. Отправить категорию в архив?`,
+        )
+      )
+        save({ archived: true })
+      return
+    }
+    if (!window.confirm(`Удалить категорию «${category.name}»? Операций в ней нет.`)) return
+    remove.mutate(category.id)
+    onClose()
+  }
   return (
     <div className="flex flex-col gap-3">
       <div className="text-muted text-xs">
@@ -158,17 +194,22 @@ function CategoryForm({ category, onClose }: { category: Category; onClose: () =
         />
       </div>
       <div className="flex justify-between pt-1">
-        <Button onClick={() => save({ archived: !category.archived })}>
-          {category.archived ? (
-            <>
-              <ArchiveRestore size={16} /> Вернуть
-            </>
-          ) : (
-            <>
-              <Archive size={16} /> В архив
-            </>
-          )}
-        </Button>
+        <div className="flex gap-1">
+          <Button onClick={() => save({ archived: !category.archived })}>
+            {category.archived ? (
+              <>
+                <ArchiveRestore size={16} /> Вернуть
+              </>
+            ) : (
+              <>
+                <Archive size={16} /> В архив
+              </>
+            )}
+          </Button>
+          <Button variant="danger" onClick={onDelete}>
+            <Trash2 size={16} /> Удалить
+          </Button>
+        </div>
         <Button variant="primary" onClick={onClose}>
           Готово
         </Button>

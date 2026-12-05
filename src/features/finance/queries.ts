@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  countAccountUsage,
+  countCategoryUsage,
   createAccount,
   createCategory,
   createTransaction,
   deleteAccount,
+  deleteCategory,
   deleteTransaction,
   getHideBalances,
   getLastAccountId,
@@ -13,11 +16,13 @@ import {
   listCategories,
   listDayTotals,
   listTransactions,
+  setAccountBalance,
   setHideBalances,
   updateAccount,
   updateCategory,
   updateTransaction,
   type Account,
+  type AccountBalance,
   type AccountPatch,
   type Category,
   type CategoryPatch,
@@ -45,6 +50,7 @@ export const financeKeys = {
   days: (r: DateRange) => ['finance', 'days', r.from, r.to] as const,
   lastAccount: ['finance', 'last-account'] as const,
   hideBalances: ['settings', 'hide-balances'] as const,
+  usage: (kind: 'account' | 'category', id: string) => ['finance', 'usage', kind, id] as const,
 }
 
 /** [first day of the month, first day of the next month). */
@@ -64,6 +70,20 @@ export const useLastAccountId = () =>
   useQuery({ queryKey: financeKeys.lastAccount, queryFn: getLastAccountId })
 export const useHideBalances = () =>
   useQuery({ queryKey: financeKeys.hideBalances, queryFn: getHideBalances })
+
+/** How many transactions / recurring payments use the account or category (decides delete vs archive). */
+export const useAccountUsage = (id: string) =>
+  useQuery({
+    queryKey: financeKeys.usage('account', id),
+    queryFn: () => countAccountUsage(id),
+    staleTime: 0,
+  })
+export const useCategoryUsage = (id: string) =>
+  useQuery({
+    queryKey: financeKeys.usage('category', id),
+    queryFn: () => countCategoryUsage(id),
+    staleTime: 0,
+  })
 
 const now = () => new Date().toISOString()
 
@@ -168,6 +188,22 @@ export function useDeleteAccount() {
   })
 }
 
+/** Real balance: the cached balance shows the target at once; SQL writes the adjustment row. */
+export function useSetAccountBalance() {
+  return useOptimisticMutation<
+    { id: string; accountId: string; target: number; on: string },
+    AccountBalance[],
+    number
+  >({
+    queryKey: financeKeys.balances,
+    mutationFn: setAccountBalance,
+    update: (list, { accountId, target }) =>
+      list.map((b) => (b.account_id === accountId ? { ...b, balance: target } : b)),
+    errorMessage: 'Не удалось изменить остаток',
+    invalidate: [financeKeys.totals, ['finance', 'transactions'], financeKeys.lastAccount],
+  })
+}
+
 // ---- Categories ----
 
 export function useCreateCategory() {
@@ -207,5 +243,14 @@ export function useSetHideBalances() {
     mutationFn: setHideBalances,
     update: (_old, hide) => hide,
     errorMessage: 'Не удалось сохранить настройку',
+  })
+}
+
+export function useDeleteCategory() {
+  return useOptimisticMutation<string, Category[]>({
+    queryKey: financeKeys.categories,
+    mutationFn: deleteCategory,
+    update: (list, id) => list.filter((c) => c.id !== id),
+    errorMessage: 'Не удалось удалить категорию',
   })
 }

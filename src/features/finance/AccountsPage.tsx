@@ -1,8 +1,9 @@
-import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Plus, Scale, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Account, AccountPatch } from '@/data/finance'
 import { cn } from '@/lib/cn'
-import { amountToInput, parseBalance } from '@/lib/money'
+import { useToday } from '@/lib/dates'
+import { currencySymbol, formatMoney, listCurrencies, parseBalance } from '@/lib/money'
 import { toast } from '@/lib/toast'
 import { Button, Input } from '@/ui/controls'
 import { Empty, Page } from '@/ui/Page'
@@ -19,8 +20,10 @@ import {
   useAccounts,
   useBalances,
   useBalanceTotals,
+  useAccountUsage,
   useCreateAccount,
   useDeleteAccount,
+  useSetAccountBalance,
   useUpdateAccount,
 } from './queries'
 
@@ -138,14 +141,54 @@ function TypeChips(props: { value: string; onChange: (type: string) => void }) {
   )
 }
 
+/** Searchable list of currencies (code or Russian name); RUB, USD, EUR first. */
+function CurrencyPicker(props: { value: string; onChange: (code: string) => void }) {
+  const [query, setQuery] = useState('')
+  const [all] = useState(listCurrencies)
+  const q = query.trim().toLowerCase()
+  const shown = q
+    ? all.filter((c) => c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q))
+    : all
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Input
+        placeholder="Поиск валюты: рубль, USD, тенге"
+        aria-label="Поиск валюты"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <ul className="border-line max-h-44 overflow-y-auto rounded-md border">
+        {shown.map((c) => (
+          <li key={c.code}>
+            <button
+              type="button"
+              onClick={() => props.onChange(c.code)}
+              className={cn(
+                'flex w-full items-center gap-2 px-3 py-2 text-left text-sm',
+                c.code === props.value ? 'bg-accent/15 text-fg' : 'text-muted',
+              )}
+            >
+              <span className="w-12 font-medium">{c.code}</span>
+              <span className="flex-1 truncate">{c.name}</span>
+              <span>{currencySymbol(c.code)}</span>
+            </button>
+          </li>
+        ))}
+        {shown.length === 0 && <li className="text-faint px-3 py-2 text-sm">Ничего не найдено</li>}
+      </ul>
+    </div>
+  )
+}
+
 function NewAccountForm(props: { onClose: () => void }) {
   const accounts = useAccounts().data ?? []
   const create = useCreateAccount()
   const [name, setName] = useState('')
   const [type, setType] = useState('card')
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY)
   const [initial, setInitial] = useState('')
   const [id] = useState(() => crypto.randomUUID())
-  const balance = parseBalance(initial)
+  const balance = parseBalance(initial, currency)
   const valid = name.trim() !== '' && balance !== null
 
   function submit() {
@@ -154,7 +197,7 @@ function NewAccountForm(props: { onClose: () => void }) {
       id,
       name: name.trim(),
       type,
-      currency: DEFAULT_CURRENCY,
+      currency,
       initial_balance: balance,
       sort: Math.max(0, ...accounts.map((a) => a.sort)) + 1,
     })
@@ -178,8 +221,10 @@ function NewAccountForm(props: { onClose: () => void }) {
         onChange={(e) => setName(e.target.value)}
       />
       <TypeChips value={type} onChange={setType} />
+      <div className="text-muted text-sm">Валюта (потом не меняется): {currency}</div>
+      <CurrencyPicker value={currency} onChange={setCurrency} />
       <label className="text-muted flex flex-col gap-1 text-sm">
-        Остаток сейчас, ₽
+        Остаток сейчас, {currencySymbol(currency)}
         <Input
           inputMode="decimal"
           placeholder="0"
@@ -195,11 +240,70 @@ function NewAccountForm(props: { onClose: () => void }) {
   )
 }
 
-/** Edit form: no Save button, each field writes itself (text fields on blur). */
+/**
+ * Edit form: no Save button, each field writes itself (text fields on blur). The real balance is set
+ * through an adjustment (SQL computes the difference); currency and opening balance are fixed.
+ */
 function AccountForm({ account, onClose }: { account: Account; onClose: () => void }) {
+  const today = useToday()
   const update = useUpdateAccount()
   const remove = useDeleteAccount()
+  const setBalance = useSetAccountBalance()
+  const usage = useAccountUsage(account.id)
+  const balance = useBalances().data?.find((b) => b.account_id === account.id)?.balance
+  const [real, setReal] = useState('')
+  // A new id per applied correction; reused only if the same request is resent.
+  const [adjustmentId, setAdjustmentId] = useState(() => crypto.randomUUID())
   const save = (patch: AccountPatch) => update.mutate({ id: account.id, patch })
+  const target = real.trim() === '' ? null : parseBalance(real, account.currency)
+
+  function applyBalance() {
+    if (target === null) {
+      toast('Не похоже на сумму', { tone: 'error' })
+      return
+    }
+    if (target === balance) {
+      toast('Остаток уже такой')
+      return
+    }
+    setBalance.mutate(
+      { id: adjustmentId, accountId: account.id, target, on: today },
+      {
+        onSuccess: (diff) =>
+          toast(
+            `Остаток изменён: ${formatMoney(diff, account.currency, { sign: diff > 0 ? '+' : '-' })}`,
+          ),
+      },
+    )
+    setAdjustmentId(crypto.randomUUID())
+    setReal('')
+  }
+
+  function onDelete() {
+    const count = usage.data
+    if (count === undefined) {
+      toast('Проверяю, есть ли операции по счёту. Попробуйте через секунду.')
+      return
+    }
+    if (count > 0) {
+      if (account.hidden) {
+        window.alert(
+          `По счёту ${count} операций и платежей. Удалить нельзя, история пропадёт. Счёт уже в архиве.`,
+        )
+        return
+      }
+      if (
+        window.confirm(
+          `По счёту ${count} операций и платежей. Удалить нельзя, история пропадёт. Отправить счёт в архив?`,
+        )
+      )
+        save({ hidden: true })
+      return
+    }
+    if (!window.confirm(`Удалить счёт «${account.name}»? Операций по нему нет.`)) return
+    remove.mutate(account.id)
+    onClose()
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -214,20 +318,41 @@ function AccountForm({ account, onClose }: { account: Account; onClose: () => vo
         }}
       />
       <TypeChips value={account.type} onChange={(type) => save({ type })} />
-      <label className="text-muted flex flex-col gap-1 text-sm">
-        Начальный остаток, ₽ (на момент создания счёта)
-        <Input
-          inputMode="decimal"
-          defaultValue={amountToInput(account.initial_balance)}
-          onBlur={(e) => {
-            const value = parseBalance(e.target.value)
-            if (value === null) {
-              toast('Не похоже на сумму', { tone: 'error' })
-              e.target.value = amountToInput(account.initial_balance)
-            } else if (value !== account.initial_balance) save({ initial_balance: value })
-          }}
-        />
-      </label>
+      <div className="text-muted flex justify-between text-sm">
+        <span>Валюта: {account.currency}</span>
+        <span>Начальный остаток: {formatMoney(account.initial_balance, account.currency)}</span>
+      </div>
+
+      <div className="border-line flex flex-col gap-2 rounded-lg border p-3">
+        <div className="flex items-baseline justify-between text-sm">
+          <span className="text-muted flex items-center gap-1.5">
+            <Scale size={15} /> Изменить остаток
+          </span>
+          {balance !== undefined && (
+            <span>
+              сейчас <Balance value={balance} currency={account.currency} />
+            </span>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Input
+            inputMode="decimal"
+            placeholder={`Фактический остаток, ${currencySymbol(account.currency)}`}
+            aria-label="Фактический остаток"
+            value={real}
+            onChange={(e) => setReal(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && applyBalance()}
+            className={cn(real !== '' && target === null && 'border-danger')}
+          />
+          <Button variant="primary" disabled={target === null} onClick={applyBalance}>
+            Применить
+          </Button>
+        </div>
+        <div className="text-faint text-xs">
+          Разница запишется корректировкой на сегодня. В доходах и расходах она не учитывается.
+        </div>
+      </div>
+
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -251,19 +376,7 @@ function AccountForm({ account, onClose }: { account: Account; onClose: () => vo
               </>
             )}
           </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              if (
-                !window.confirm(
-                  `Удалить счёт «${account.name}»? Это возможно, только если по нему нет операций.`,
-                )
-              )
-                return
-              remove.mutate(account.id)
-              onClose()
-            }}
-          >
+          <Button variant="danger" onClick={onDelete}>
             <Trash2 size={16} /> Удалить
           </Button>
         </div>

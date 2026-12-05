@@ -91,3 +91,12 @@ One line each. Append, do not rewrite history.
 - `finance_check.sql` checks the money arithmetic on made-up data inside BEGIN/ROLLBACK; run it after finance migrations.
 - Day header totals come from `finance_day_totals` (SQL); the client only groups rows by day for display.
 
+## Finance slice 1.1a (2026-12-05)
+- History import from the old finance app is cancelled; the owner starts from zero.
+- Real-balance correction = a transaction of kind `adjustment` with a signed amount (not a rewrite of `initial_balance`): history stays truthful, the correction is visible and deletable, analytics ignore it. The difference is computed in SQL (`set_account_balance`) so a stale client balance cannot write a wrong correction; it is a fixed delta, not a pin (a later back-dated operation still moves the balance).
+- `initial_balance` is set only when the account is created; later corrections go through adjustments (the field is read-only in the edit sheet).
+- Multi-currency without conversion: currency per account chosen at creation, fixed afterwards (trigger `check_account_currency` refuses a change once the account is used). Totals stay per currency. A transfer between currencies stores both amounts (`amount` in the source currency, `to_amount` in the destination one).
+- Minor units follow the currency's ISO decimals from `Intl` (`minorDigits`: RUB 2, JPY 0, KWD 3); unknown codes fall back to 2. The currency list comes from `Intl.supportedValuesOf('currency')` with `Intl.DisplayNames('ru')`, no dependency.
+- Delete with history: an account or category used by any transaction or recurring payment cannot be deleted, only archived (the UI counts usage first). Recurring payments count too because `recurring_payments.account_id` cascades on delete.
+- The owner's personal category list lives only in the production database (one SQL statement through MCP), never in migrations, seed or the repo.
+

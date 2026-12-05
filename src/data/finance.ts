@@ -8,7 +8,8 @@ export type CategoryPatch = UpdateRow<'categories'>
 export type Transaction = Row<'transactions'>
 export type TransactionPatch = UpdateRow<'transactions'>
 
-export type TransactionKind = 'expense' | 'income' | 'transfer'
+/** 'adjustment' = balance correction: signed amount, changes the balance only, never in totals. */
+export type TransactionKind = 'expense' | 'income' | 'transfer' | 'adjustment'
 export type CategoryKind = 'expense' | 'income'
 
 export interface AccountBalance {
@@ -99,6 +100,38 @@ export async function deleteAccount(id: string): Promise<void> {
   unwrap(await supabase.from('accounts').delete().eq('id', id))
 }
 
+/** Transactions and recurring payments that use the account (from either side of a transfer). */
+export async function countAccountUsage(id: string): Promise<number> {
+  const filter = `account_id.eq.${id},to_account_id.eq.${id}`
+  const [transactions, recurring] = await Promise.all([
+    supabase.from('transactions').select('id', { count: 'exact', head: true }).or(filter),
+    supabase.from('recurring_payments').select('id', { count: 'exact', head: true }).or(filter),
+  ])
+  if (transactions.error) throw new Error(transactions.error.message)
+  if (recurring.error) throw new Error(recurring.error.message)
+  return (transactions.count ?? 0) + (recurring.count ?? 0)
+}
+
+/**
+ * Writes one 'adjustment' transaction so the balance becomes `target` (SQL computes the difference).
+ * `id` is generated on the client: a resent call writes nothing. Returns the adjustment amount.
+ */
+export async function setAccountBalance(input: {
+  id: string
+  accountId: string
+  target: number
+  on: string
+}): Promise<number> {
+  return unwrap(
+    await supabase.rpc('set_account_balance', {
+      p_account_id: input.accountId,
+      p_target: input.target,
+      p_transaction_id: input.id,
+      p_on: input.on,
+    }),
+  )
+}
+
 // ---- Categories ----
 
 export async function listCategories(): Promise<Category[]> {
@@ -113,6 +146,27 @@ export async function createCategory(input: NewCategory): Promise<void> {
 
 export async function updateCategory(input: { id: string; patch: CategoryPatch }): Promise<void> {
   unwrap(await supabase.from('categories').update(input.patch).eq('id', input.id))
+}
+
+/** Callers delete only unused categories: the foreign key would set used ones to null and lose history. */
+export async function deleteCategory(id: string): Promise<void> {
+  unwrap(await supabase.from('categories').delete().eq('id', id))
+}
+
+export async function countCategoryUsage(id: string): Promise<number> {
+  const [transactions, recurring] = await Promise.all([
+    supabase
+      .from('transactions')
+      .select('id', { count: 'exact', head: true })
+      .eq('category_id', id),
+    supabase
+      .from('recurring_payments')
+      .select('id', { count: 'exact', head: true })
+      .eq('category_id', id),
+  ])
+  if (transactions.error) throw new Error(transactions.error.message)
+  if (recurring.error) throw new Error(recurring.error.message)
+  return (transactions.count ?? 0) + (recurring.count ?? 0)
 }
 
 // ---- Transactions ----

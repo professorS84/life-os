@@ -1,9 +1,15 @@
 import { Delete, Trash2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { DateRange, Transaction, TransactionKind } from '@/data/finance'
+import type { Account, DateRange, Transaction, TransactionKind } from '@/data/finance'
 import { cn } from '@/lib/cn'
-import { addDays, useToday } from '@/lib/dates'
-import { amountToInput, currencySymbol, parseAmount } from '@/lib/money'
+import { addDays, formatDay, useToday } from '@/lib/dates'
+import {
+  amountToInput,
+  currencySymbol,
+  formatMoney,
+  parseAmount,
+  partialAmountPattern,
+} from '@/lib/money'
 import { Button, Input } from '@/ui/controls'
 import { Sheet } from '@/ui/Sheet'
 import { DEFAULT_CURRENCY } from './parts'
@@ -16,22 +22,22 @@ import {
   useUpdateTransaction,
 } from './queries'
 
-const KINDS: Array<{ value: TransactionKind; label: string }> = [
+type EntryKind = Exclude<TransactionKind, 'adjustment'>
+
+const KINDS: Array<{ value: EntryKind; label: string }> = [
   { value: 'expense', label: 'Расход' },
   { value: 'income', label: 'Доход' },
   { value: 'transfer', label: 'Перевод' },
 ]
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫']
-/** What the amount field may hold while typing: up to 12 digits, a comma, up to 2 decimals. */
-const PARTIAL_AMOUNT = /^\d{0,12}(,\d{0,2})?$/
 
-/** Next value of the amount text after a key press; invalid presses leave it unchanged. */
-function typeKey(prev: string, key: string): string {
+/** Next value of an amount text after a key press; invalid presses leave it unchanged. */
+function typeKey(prev: string, key: string, currency: string): string {
   if (key === '⌫') return prev.slice(0, -1)
   let next: string
   if (key === ',') next = prev === '' ? '0,' : prev.includes(',') ? prev : prev + ','
   else next = prev === '0' ? key : prev + key
-  return PARTIAL_AMOUNT.test(next) ? next : prev
+  return partialAmountPattern(currency).test(next) ? next : prev
 }
 
 const groupDigits = (text: string) => {
@@ -40,9 +46,13 @@ const groupDigits = (text: string) => {
   return frac === undefined ? grouped : `${grouped},${frac}`
 }
 
+/** Account chip text: the currency code is added for accounts not in the default currency. */
+export const accountLabel = (a: Pick<Account, 'name' | 'currency'>) =>
+  a.currency === DEFAULT_CURRENCY ? a.name : `${a.name} · ${a.currency}`
+
 /**
  * Add or edit a transaction. `transaction` null = new one. The form is mounted only while the sheet
- * is open, so every opening starts from fresh defaults.
+ * is open, so every opening starts from fresh defaults. Balance adjustments open a read-only view.
  */
 export function TransactionSheet(props: {
   open: boolean
@@ -50,14 +60,19 @@ export function TransactionSheet(props: {
   range: DateRange
   onClose: () => void
 }) {
+  const t = props.transaction
   return (
     <Sheet open={props.open} onClose={props.onClose}>
-      <TransactionForm
-        key={props.transaction?.id ?? 'new'}
-        transaction={props.transaction}
-        range={props.range}
-        onClose={props.onClose}
-      />
+      {t?.kind === 'adjustment' ? (
+        <AdjustmentView transaction={t} range={props.range} onClose={props.onClose} />
+      ) : (
+        <TransactionForm
+          key={t?.id ?? 'new'}
+          transaction={t}
+          range={props.range}
+          onClose={props.onClose}
+        />
+      )}
     </Sheet>
   )
 }
@@ -77,9 +92,43 @@ function Chip(props: { active: boolean; onClick: () => void; children: ReactNode
   )
 }
 
+function AmountDisplay(props: {
+  text: string
+  currency: string
+  label?: string
+  active: boolean
+  income?: boolean
+  onClick?: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      className={cn(
+        'flex w-full items-baseline justify-end gap-2 rounded-md px-1 text-right',
+        props.onClick && props.active && 'bg-raised',
+      )}
+    >
+      {props.label && <span className="text-faint mr-auto text-xs">{props.label}</span>}
+      <span
+        className={cn(
+          'font-semibold tabular-nums',
+          props.label ? 'text-3xl' : 'text-4xl',
+          props.income && 'text-accent',
+          props.text === '' && 'text-faint',
+        )}
+      >
+        {groupDigits(props.text === '' ? '0' : props.text)}
+      </span>
+      <span className="text-muted text-2xl">{currencySymbol(props.currency)}</span>
+    </button>
+  )
+}
+
 /**
  * Unlike detail sheets, this form has a submit button: the amount is typed key by key and a
  * half-typed amount must not be written. Amount first, own keypad (no system keyboard jump on iOS).
+ * A transfer between accounts in different currencies has two amounts: sent and received.
  */
 function TransactionForm(props: {
   transaction: Transaction | null
@@ -96,10 +145,10 @@ function TransactionForm(props: {
   const remove = useDeleteTransaction(range)
 
   const active = accounts.filter((a) => !a.hidden)
-  const [kind, setKind] = useState<TransactionKind>(
-    (transaction?.kind as TransactionKind | undefined) ?? 'expense',
+  const [kind, setKind] = useState<EntryKind>((transaction?.kind as EntryKind) ?? 'expense')
+  const [amount, setAmount] = useState(
+    transaction ? amountToInput(transaction.amount, transaction.currency) : '',
   )
-  const [amount, setAmount] = useState(transaction ? amountToInput(transaction.amount) : '')
   const [categoryId, setCategoryId] = useState<string | null>(transaction?.category_id ?? null)
   const [accountId, setAccountId] = useState(
     transaction?.account_id ??
@@ -108,6 +157,14 @@ function TransactionForm(props: {
       '',
   )
   const [toChoice, setToChoice] = useState(transaction?.to_account_id ?? '')
+  const toAccountOfTransaction = accounts.find((a) => a.id === transaction?.to_account_id)
+  const [toAmount, setToAmount] = useState(
+    transaction?.to_amount && toAccountOfTransaction
+      ? amountToInput(transaction.to_amount, toAccountOfTransaction.currency)
+      : '',
+  )
+  // Which amount the keypad types into when a transfer has two.
+  const [field, setField] = useState<'from' | 'to'>('from')
   const [date, setDate] = useState(transaction?.occurred_on ?? today)
   const [comment, setComment] = useState(transaction?.comment ?? '')
   // One id per opened form and a one-shot guard: a double tap never writes twice.
@@ -126,23 +183,35 @@ function TransactionForm(props: {
     (c) => c.kind === kind && (!c.archived || c.id === categoryId),
   )
   const account = accounts.find((a) => a.id === accountId)
+  const toAccount = accounts.find((a) => a.id === toAccountId)
   const currency = account?.currency ?? DEFAULT_CURRENCY
+  const toCurrency = toAccount?.currency ?? currency
+  const isTransfer = kind === 'transfer'
+  const twoAmounts = isTransfer && toAccount !== undefined && toCurrency !== currency
+  const typing: 'from' | 'to' = twoAmounts ? field : 'from'
 
-  const parsed = parseAmount(amount)
+  const parsed = parseAmount(amount, currency)
+  const parsedTo = twoAmounts ? parseAmount(toAmount, toCurrency) : parsed
   const valid =
-    parsed !== null && account !== undefined && (kind !== 'transfer' || toAccountId !== '')
+    parsed !== null &&
+    account !== undefined &&
+    (!isTransfer || (toAccountId !== '' && parsedTo !== null))
+
+  function press(key: string) {
+    if (typing === 'to') setToAmount((prev) => typeKey(prev, key, toCurrency))
+    else setAmount((prev) => typeKey(prev, key, currency))
+  }
 
   function submit() {
     if (!valid || parsed === null || submitted.current) return
     submitted.current = true
-    const isTransfer = kind === 'transfer'
     const row = {
       kind,
       amount: parsed,
       currency,
       account_id: accountId,
       to_account_id: isTransfer ? toAccountId : null,
-      to_amount: isTransfer ? parsed : null,
+      to_amount: isTransfer ? parsedTo : null,
       category_id: isTransfer ? null : categoryId,
       occurred_on: date,
       comment: comment.trim() || null,
@@ -160,7 +229,7 @@ function TransactionForm(props: {
     const key = event.key === '.' ? ',' : event.key === 'Backspace' ? '⌫' : event.key
     if (KEYS.includes(key)) {
       event.preventDefault()
-      setAmount((prev) => typeKey(prev, key))
+      press(key)
     } else if (event.key === 'Enter') {
       event.preventDefault()
       submit()
@@ -184,6 +253,7 @@ function TransactionForm(props: {
               if (k.value === kind) return
               setKind(k.value)
               setCategoryId(null)
+              setField('from')
             }}
             className={cn(
               'h-8 rounded-md text-sm font-medium',
@@ -195,19 +265,28 @@ function TransactionForm(props: {
         ))}
       </div>
 
-      <div
-        aria-label="Сумма"
-        className={cn(
-          'text-right text-4xl font-semibold tabular-nums',
-          kind === 'income' && 'text-accent',
-          amount === '' && 'text-faint',
-        )}
-      >
-        {groupDigits(amount === '' ? '0' : amount)}
-        <span className="text-muted ml-1.5 text-2xl">{currencySymbol(currency)}</span>
-      </div>
+      {twoAmounts ? (
+        <div className="flex flex-col gap-1">
+          <AmountDisplay
+            label="Списано"
+            text={amount}
+            currency={currency}
+            active={typing === 'from'}
+            onClick={() => setField('from')}
+          />
+          <AmountDisplay
+            label="Зачислено"
+            text={toAmount}
+            currency={toCurrency}
+            active={typing === 'to'}
+            onClick={() => setField('to')}
+          />
+        </div>
+      ) : (
+        <AmountDisplay text={amount} currency={currency} active income={kind === 'income'} />
+      )}
 
-      {kind === 'transfer' ? (
+      {isTransfer ? (
         <>
           <AccountRow
             label="Откуда"
@@ -279,7 +358,7 @@ function TransactionForm(props: {
             key={key}
             type="button"
             aria-label={key === '⌫' ? 'Стереть' : key}
-            onClick={() => setAmount((prev) => typeKey(prev, key))}
+            onClick={() => press(key)}
             className="bg-raised active:bg-line flex h-12 items-center justify-center rounded-md text-xl font-medium select-none"
           >
             {key === '⌫' ? <Delete size={22} /> : key}
@@ -313,9 +392,52 @@ function TransactionForm(props: {
   )
 }
 
+/** A balance correction: shown, not edited (set a new real balance instead); can be deleted. */
+function AdjustmentView(props: {
+  transaction: Transaction
+  range: DateRange
+  onClose: () => void
+}) {
+  const { transaction: t, onClose } = props
+  const today = useToday()
+  const account = useAccounts().data?.find((a) => a.id === t.account_id)
+  const remove = useDeleteTransaction(props.range)
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="text-lg font-medium">Корректировка остатка</h2>
+      <div className="text-3xl font-semibold tabular-nums">
+        {formatMoney(t.amount, t.currency, { sign: t.amount > 0 ? '+' : '-' })}
+      </div>
+      <div className="text-muted text-sm">
+        {account ? accountLabel(account) : ''} · {formatDay(t.occurred_on, today)}
+      </div>
+      <p className="text-faint text-sm">
+        Разница между фактическим остатком и посчитанным. В доходах и расходах не учитывается. Чтобы
+        поправить ещё раз, укажите новый остаток в карточке счёта.
+      </p>
+      <div className="flex justify-between pt-1">
+        <Button
+          variant="danger"
+          onClick={() => {
+            if (!window.confirm('Удалить корректировку? Баланс счёта вернётся к посчитанному.'))
+              return
+            remove.mutate(t.id)
+            onClose()
+          }}
+        >
+          <Trash2 size={16} /> Удалить
+        </Button>
+        <Button variant="primary" onClick={onClose}>
+          Готово
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 function AccountRow(props: {
   label: string
-  accounts: Array<{ id: string; name: string }>
+  accounts: Account[]
   value: string
   onChange: (id: string) => void
 }) {
@@ -324,7 +446,7 @@ function AccountRow(props: {
       <span className="text-faint w-14 shrink-0 text-xs">{props.label}</span>
       {props.accounts.map((a) => (
         <Chip key={a.id} active={a.id === props.value} onClick={() => props.onChange(a.id)}>
-          {a.name}
+          {accountLabel(a)}
         </Chip>
       ))}
       {props.accounts.length === 0 && <span className="text-faint text-sm">Нет других счетов</span>}

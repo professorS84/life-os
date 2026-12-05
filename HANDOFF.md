@@ -1,13 +1,13 @@
 # Handoff
 
-Updated: 2026-12-05, after finance slice 1 (see "Finance slice 1"). Original build: 2026-11-16 (milestones M1 to M6).
+Updated: 2026-12-05, after finance slice 1.1a (see "Finance slice 1.1a"). Original build: 2026-11-16 (milestones M1 to M6).
 
 ## State
 
 - `npm run lint && npm run build`: green.
 - Supabase project `life-os` (ref `pqhadixylpcyuftnnczg`, eu-central-1): versions equal the file names in `supabase/migrations/`.
 - Git: `main`, remote `origin` = public GitHub repo `professorS84/life-os` (Pages deploy). Nothing from `private/` or `.env*` is tracked (`.env.example` only).
-- Supabase: 11 migrations applied (last: `20261205001028_finance_core`). `rls_check.sql` and `finance_check.sql` passed after it.
+- Supabase: 12 migrations applied (last: `20261205133029_finance_adjust_multicurrency`). `rls_check.sql` and `finance_check.sql` passed after it.
 
 ## Done
 
@@ -142,4 +142,18 @@ Plan agreed with the owner (3 slices; defaults accepted: RUB only for now, no im
 
 - **Not run in a browser**: the built-in preview still refuses localhost (dev server was up), and the finance screens need the owner's sign-in on the production project, where test data must not be created. Lint, typecheck, build, SQL checks are green.
 - To check on the iPhone: Финансы → Счета: add a card and cash with current balances; Операции: «+», type an amount, pick a category, «Добавить» (should take a few seconds); the day header total and «Всего» update; edit and delete an operation; a transfer between accounts; the eye button; archive a category and an account; the keypad and sheet fit the screen above the home indicator.
+
+## Finance slice 1.1a (2026-12-05)
+
+The owner checked slice 1 against the old finance app (screenshots, not in the repo) and asked for fixes. Plan: 1.1a (this), then 1.1b (category grid with colored icons, `+`/`−` on the keypad, «последняя» date chip), then slice 2 (overview: period day/week/month/year/custom, donut by category, account filter, transfer history), then slice 3 (recurring payments). History import from the old app is cancelled.
+
+- **DB** (migration `finance_adjust_multicurrency`): kind `adjustment` (signed amount, balance only, never in day / period totals), `account_balances` counts it; RPC `set_account_balance(account, target, id, date)` writes the difference computed in SQL, idempotent by id; trigger `check_transaction` now allows transfers between currencies (`to_amount` entered separately; same currency still needs `to_amount = amount`); trigger `check_account_currency` forbids changing the currency of an account that has transactions or recurring payments. No new tables or columns.
+- **Checks**: the migration was dry-run together with `finance_check.sql` inside BEGIN/ROLLBACK, then applied; afterwards `finance_check.sql` (now also: RUB→USD transfer, currency change refused, adjustment exact + idempotent + not in totals, adjustment with category refused, negative expense refused) and `rls_check.sql` (B cannot adjust A's account, anon cannot call the RPC) passed. Money helpers checked with RUB / USD / JPY (0 decimals) / KWD (3 decimals) in a throwaway Node script.
+- **Owner's categories**: added straight to production with one SQL statement (not in migrations, seed or repo): 13 expense + 2 income names, no duplicates of the 9 defaults; expense `sort` follows the owner's order. Icons and colors come in 1.1b.
+- **UI**: account currency picked on creation from a searchable list (`Intl.supportedValuesOf`, Russian names, RUB / USD / EUR first), fixed afterwards; decimals per currency (`minorDigits`); transfer between currencies shows «Списано» / «Зачислено», the keypad types into the selected one; account sheet «Изменить остаток» (real balance → adjustment for today, toast with the difference), opening balance read-only; delete account / category: without operations after a confirm, with operations only archive (the dialog says how many); adjustments appear in the list as «Корректировка остатка» and open a read-only view with delete.
+
+### Not verified
+
+- Not run in a browser (same reasons as slice 1). Lint, typecheck, build and SQL checks are green.
+- To check on the iPhone: create a USD (or other) account with the search; a transfer RUB → USD with two amounts; «Изменить остаток» on a card (the list shows the correction, the day total does not change); delete an account / category with and without operations; the sheet still fits the screen with two amount rows.
 
