@@ -528,6 +528,66 @@ export type Database = {
           },
         ]
       }
+      push_deliveries: {
+        Row: {
+          body: string
+          claimed_at: string | null
+          created_at: string
+          error: string | null
+          fire_at: string
+          id: string
+          kind: string
+          sent_at: string | null
+          status: string
+          task_id: string | null
+          title: string
+          updated_at: string
+          url: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          claimed_at?: string | null
+          created_at?: string
+          error?: string | null
+          fire_at?: string
+          id?: string
+          kind: string
+          sent_at?: string | null
+          status?: string
+          task_id?: string | null
+          title: string
+          updated_at?: string
+          url?: string
+          user_id?: string
+        }
+        Update: {
+          body?: string
+          claimed_at?: string | null
+          created_at?: string
+          error?: string | null
+          fire_at?: string
+          id?: string
+          kind?: string
+          sent_at?: string | null
+          status?: string
+          task_id?: string | null
+          title?: string
+          updated_at?: string
+          url?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_deliveries_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       push_subscriptions: {
         Row: {
           created_at: string
@@ -1081,6 +1141,7 @@ export type Database = {
           default_currency: string
           habit_rules: NonNullable<Json>
           hide_balances: boolean
+          reminder_offset_min: number
           telegram_chat_id: number | null
           theme: string
           timezone: string
@@ -1094,6 +1155,7 @@ export type Database = {
           default_currency?: string
           habit_rules?: NonNullable<Json>
           hide_balances?: boolean
+          reminder_offset_min?: number
           telegram_chat_id?: number | null
           theme?: string
           timezone?: string
@@ -1106,6 +1168,7 @@ export type Database = {
           default_currency?: string
           habit_rules?: NonNullable<Json>
           hide_balances?: boolean
+          reminder_offset_min?: number
           telegram_chat_id?: number | null
           theme?: string
           timezone?: string

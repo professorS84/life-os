@@ -108,6 +108,16 @@ begin
     raise exception 'anon can execute set_account_balance';
   exception when insufficient_privilege then null;
   end;
+  begin
+    select count(*) into n from public.push_deliveries;
+    raise exception 'anon can read push_deliveries';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform private.push_claim();
+    raise exception 'anon can call private.push_claim';
+  exception when insufficient_privilege then null;
+  end;
 
   execute 'reset role';
   delete from auth.users where id in (a, b);
