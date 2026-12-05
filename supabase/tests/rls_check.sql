@@ -57,6 +57,11 @@ begin
     raise exception 'B wrote a transaction to an account owned by A';
   exception when check_violation then null;
   end;
+  begin
+    perform public.set_account_balance(v_account, 100, gen_random_uuid(), date '2026-11-30');
+    raise exception 'B adjusted the balance of an account owned by A';
+  exception when check_violation then null;
+  end;
   update public.tasks set title = 'hacked' where id = v_task;
   get diagnostics n = row_count;
   assert n = 0, 'B must not update A tasks';
@@ -96,6 +101,11 @@ begin
   begin
     select count(*) into n from public.balance_totals;
     raise exception 'anon can read balance_totals';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.set_account_balance(gen_random_uuid(), 0, gen_random_uuid(), date '2026-11-30');
+    raise exception 'anon can execute set_account_balance';
   exception when insufficient_privilege then null;
   end;
 

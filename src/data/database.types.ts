@@ -1208,6 +1208,16 @@ export type Database = {
           possible_count: number
         }[]
       }
+      ping: { Args: Record<PropertyKey, never>; Returns: string }
+      set_account_balance: {
+        Args: {
+          p_account_id: string
+          p_on: string
+          p_target: number
+          p_transaction_id: string
+        }
+        Returns: number
+      }
       undo_task_completion: {
         Args: { p_completion_id: string }
         Returns: undefined

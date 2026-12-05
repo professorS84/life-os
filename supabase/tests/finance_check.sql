@@ -14,6 +14,7 @@ declare
   v_food uuid;
   v_salary uuid;
   v_tx uuid := gen_random_uuid();
+  v_adj uuid := gen_random_uuid();
   n integer;
   b bigint;
   e bigint;
@@ -90,14 +91,56 @@ begin
   exception when check_violation then null;
   end;
   begin
-    insert into public.transactions (kind, amount, currency, account_id, to_account_id, to_amount)
-    values ('transfer', 100, 'RUB', v_card, v_usd, 100);
-    raise exception 'accepted a transfer between currencies';
+    update public.transactions set category_id = v_salary where id = v_tx;
+    raise exception 'accepted an update to a category of the wrong kind';
   exception when check_violation then null;
   end;
   begin
-    update public.transactions set category_id = v_salary where id = v_tx;
-    raise exception 'accepted an update to a category of the wrong kind';
+    insert into public.transactions (kind, amount, currency, account_id) values ('expense', -100, 'RUB', v_card);
+    raise exception 'accepted a negative expense';
+  exception when check_violation then null;
+  end;
+
+  -- Transfer between currencies: 10000 kopecks leave the card, 110 cents arrive on the USD account.
+  insert into public.transactions (kind, amount, currency, account_id, to_account_id, to_amount, occurred_on)
+  values ('transfer', 10000, 'RUB', v_card, v_usd, 110, date '2026-11-28');
+  select balance into b from public.account_balances where account_id = v_card;
+  assert b = 128500, 'card after RUB->USD transfer: expected 128500, got ' || b;
+  select balance into b from public.account_balances where account_id = v_usd;
+  assert b = 110, 'USD account after transfer: expected 110, got ' || b;
+  select total into b from public.balance_totals where currency = 'USD';
+  assert b = 110, 'USD total: expected 110, got ' || b;
+
+  -- The currency of an account with transactions is fixed; an unused account may change it.
+  begin
+    update public.accounts set currency = 'EUR' where id = v_usd;
+    raise exception 'changed the currency of an account with transactions';
+  exception when check_violation then null;
+  end;
+  update public.accounts set currency = 'EUR' where id = v_old;
+  update public.accounts set currency = 'RUB' where id = v_old;
+
+  -- Balance adjustment: the real card balance is 100000, the computed one 128500 -> one row of -28500.
+  select public.set_account_balance(v_card, 100000, v_adj, date '2026-11-30') into b;
+  assert b = -28500, 'adjustment amount: expected -28500, got ' || b;
+  select balance into b from public.account_balances where account_id = v_card;
+  assert b = 100000, 'card after adjustment: expected 100000, got ' || b;
+  -- Resending the same call writes nothing and returns the stored amount.
+  select public.set_account_balance(v_card, 100000, v_adj, date '2026-11-30') into b;
+  assert b = -28500, 'resent adjustment: expected -28500, got ' || b;
+  select count(*) into n from public.transactions where kind = 'adjustment';
+  assert n = 1, 'expected one adjustment row, got ' || n;
+  -- Already at the target: nothing is written.
+  select public.set_account_balance(v_card, 100000, gen_random_uuid(), date '2026-11-30') into b;
+  assert b = 0, 'no-op adjustment: expected 0, got ' || b;
+  -- Adjustments are neither expense nor income: 30 Nov day totals are unchanged.
+  select expense, income into e, i from public.finance_day_totals(date '2026-11-01', date '2026-12-01') where day = date '2026-11-30';
+  assert e = 1500 and i = 50000, format('30 Nov after adjustment: expected 1500 / 50000, got %s / %s', e, i);
+  select total into b from public.balance_totals where currency = 'RUB';
+  assert b = 104750, 'RUB total after adjustment: expected 104750, got ' || b;
+  begin
+    insert into public.transactions (kind, amount, currency, account_id, category_id) values ('adjustment', 100, 'RUB', v_card, v_food);
+    raise exception 'accepted an adjustment with a category';
   exception when check_violation then null;
   end;
 
