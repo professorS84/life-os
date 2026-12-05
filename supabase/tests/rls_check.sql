@@ -16,6 +16,8 @@ begin
   -- The balances view is read-only for app users.
   assert not has_table_privilege('authenticated', 'public.account_balances', 'INSERT, UPDATE, DELETE'),
     'authenticated must not write to public.account_balances';
+  assert not has_table_privilege('authenticated', 'public.balance_totals', 'INSERT, UPDATE, DELETE'),
+    'authenticated must not write to public.balance_totals';
 
   insert into auth.users (id, email) values (a, 'rls-a-' || a || '@test.invalid'), (b, 'rls-b-' || b || '@test.invalid');
 
@@ -46,6 +48,15 @@ begin
   assert n = 0, 'B must not see A tasks';
   select count(*) into n from public.account_balances;
   assert n = 0, 'B must not see A balances through the view';
+  select count(*) into n from public.balance_totals;
+  assert n = 0, 'B must not see A totals through the view';
+  select count(*) into n from public.finance_day_totals(date '2000-01-01', date '2100-01-01');
+  assert n = 0, 'B must not see A day totals';
+  begin
+    insert into public.transactions (kind, amount, currency, account_id) values ('expense', 100, 'RUB', v_account);
+    raise exception 'B wrote a transaction to an account owned by A';
+  exception when check_violation then null;
+  end;
   update public.tasks set title = 'hacked' where id = v_task;
   get diagnostics n = row_count;
   assert n = 0, 'B must not update A tasks';
@@ -75,6 +86,16 @@ begin
   begin
     perform public.habit_month_days(date '2026-11-01');
     raise exception 'anon can execute functions';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.finance_day_totals(date '2026-11-01', date '2026-12-01');
+    raise exception 'anon can execute finance_day_totals';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    select count(*) into n from public.balance_totals;
+    raise exception 'anon can read balance_totals';
   exception when insufficient_privilege then null;
   end;
 

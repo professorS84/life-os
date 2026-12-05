@@ -1139,6 +1139,15 @@ export type Database = {
         }
         Relationships: []
       }
+      balance_totals: {
+        Row: {
+          accounts: number | null
+          currency: string | null
+          total: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       complete_task: {
@@ -1148,6 +1157,15 @@ export type Database = {
       copy_monthly_goals: {
         Args: { p_from: string; p_to: string }
         Returns: number
+      }
+      finance_day_totals: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          currency: string
+          day: string
+          expense: number
+          income: number
+        }[]
       }
       habit_month_days: {
         Args: { p_month: string }
