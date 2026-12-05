@@ -9,7 +9,7 @@ import {
   deleteCategory,
   deleteTransaction,
   getHideBalances,
-  getLastAccountId,
+  getLastEntry,
   listAccounts,
   listBalances,
   listBalanceTotals,
@@ -49,7 +49,7 @@ export const financeKeys = {
   allDays: ['finance', 'days'] as const,
   days: (r: DateRange, accountId: string | null) =>
     ['finance', 'days', r.from, r.to, accountId ?? 'all'] as const,
-  lastAccount: ['finance', 'last-account'] as const,
+  lastEntry: ['finance', 'last-entry'] as const,
   hideBalances: ['settings', 'hide-balances'] as const,
   usage: (kind: 'account' | 'category', id: string) => ['finance', 'usage', kind, id] as const,
 }
@@ -70,8 +70,8 @@ export const useDayTotals = (range: DateRange, accountId: string | null = null) 
     queryKey: financeKeys.days(range, accountId),
     queryFn: () => listDayTotals({ range, accountId }),
   })
-export const useLastAccountId = () =>
-  useQuery({ queryKey: financeKeys.lastAccount, queryFn: getLastAccountId })
+export const useLastEntry = () =>
+  useQuery({ queryKey: financeKeys.lastEntry, queryFn: getLastEntry })
 export const useHideBalances = () =>
   useQuery({ queryKey: financeKeys.hideBalances, queryFn: getHideBalances })
 
@@ -96,7 +96,7 @@ const AFTER_TRANSACTION = [
   financeKeys.balances,
   financeKeys.totals,
   financeKeys.allDays,
-  financeKeys.lastAccount,
+  financeKeys.lastEntry,
 ]
 const AFTER_ACCOUNT = [financeKeys.balances, financeKeys.totals]
 
@@ -204,7 +204,7 @@ export function useSetAccountBalance() {
     update: (list, { accountId, target }) =>
       list.map((b) => (b.account_id === accountId ? { ...b, balance: target } : b)),
     errorMessage: 'Не удалось изменить остаток',
-    invalidate: [financeKeys.totals, ['finance', 'transactions'], financeKeys.lastAccount],
+    invalidate: [financeKeys.totals, ['finance', 'transactions'], financeKeys.lastEntry],
   })
 }
 
@@ -219,7 +219,6 @@ export function useCreateCategory() {
       {
         ...input,
         user_id: '',
-        color: null,
         parent_id: null,
         archived: false,
         created_at: now(),

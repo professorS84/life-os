@@ -103,6 +103,28 @@ export function parseAmount(input: string, currency: string): number | null {
   return value !== null && value > 0 ? value : null
 }
 
+/**
+ * Keypad sum: "150+30,5−20" → minor units of the result when it is positive, else null. Each term
+ * is parsed exactly like an amount, so no float ever appears. A trailing operator is ignored.
+ */
+export function evaluateAmount(input: string, currency: string): number | null {
+  const parts = input.split(/([+−])/)
+  let total = 0
+  let sign = 1
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i] ?? ''
+    if (i % 2 === 1) {
+      sign = part === '+' ? 1 : -1
+      continue
+    }
+    if (part === '' && i > 0 && i === parts.length - 1) break
+    const value = parseMinor(part, currency)
+    if (value === null || value < 0) return null
+    total += sign * value
+  }
+  return total > 0 ? total : null
+}
+
 /** Balance (opening or real): empty = 0, may be negative (a card in debt). Null when unreadable. */
 export function parseBalance(input: string, currency: string): number | null {
   return input.trim() === '' ? 0 : parseMinor(input, currency)

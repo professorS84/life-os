@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, ChevronDown, Plus, Scale } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, CircleDashed, Plus, Scale } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type {
@@ -15,6 +15,7 @@ import { formatDay, useToday } from '@/lib/dates'
 import { formatMoney } from '@/lib/money'
 import { Empty, Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
+import { CategoryIcon, NeutralIcon } from './categoryLook'
 import { accountIcon, Balance, HideBalancesButton, QueriesGate } from './parts'
 import {
   monthRange,
@@ -23,7 +24,7 @@ import {
   useBalanceTotals,
   useCategories,
   useDayTotals,
-  useLastAccountId,
+  useLastEntry,
   useTransactions,
 } from './queries'
 import { TransactionSheet } from './TransactionSheet'
@@ -45,7 +46,7 @@ export function OperationsPage() {
   const days = useDayTotals(range, accountId)
   const totals = useBalanceTotals()
   const balances = useBalances()
-  const lastAccount = useLastAccountId()
+  const lastEntry = useLastEntry()
   // null = closed, 'new' = add form, otherwise the transaction being edited.
   const [sheet, setSheet] = useState<'new' | Transaction | null>(null)
   const [picker, setPicker] = useState(false)
@@ -61,7 +62,7 @@ export function OperationsPage() {
       }
     >
       <QueriesGate
-        queries={[accounts, categories, transactions, days, totals, balances, lastAccount]}
+        queries={[accounts, categories, transactions, days, totals, balances, lastEntry]}
       >
         {() => {
           const accountList = accounts.data ?? []
@@ -323,7 +324,7 @@ function DayList(props: {
                 : isAdjustment
                   ? 'Корректировка остатка'
                   : c
-                    ? `${c.icon ? c.icon + ' ' : ''}${c.name}`
+                    ? c.name
                     : 'Без категории'
               const sub = isTransfer
                 ? `${accountName.get(t.account_id) ?? '?'} → ${accountName.get(t.to_account_id ?? '') ?? '?'}`
@@ -353,8 +354,15 @@ function DayList(props: {
                     onClick={() => props.onOpen(t)}
                     className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
                   >
-                    {isTransfer && <ArrowLeftRight size={16} className="text-muted shrink-0" />}
-                    {isAdjustment && <Scale size={16} className="text-muted shrink-0" />}
+                    {isTransfer ? (
+                      <NeutralIcon icon={ArrowLeftRight} size={32} />
+                    ) : isAdjustment ? (
+                      <NeutralIcon icon={Scale} size={32} />
+                    ) : c ? (
+                      <CategoryIcon category={c} size={32} />
+                    ) : (
+                      <NeutralIcon icon={CircleDashed} size={32} />
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{title}</span>
                       <span className="text-faint block truncate text-xs">

@@ -47,6 +47,7 @@ export interface NewCategory {
   kind: CategoryKind
   name: string
   icon: string | null
+  color: string | null
   sort: number
 }
 export interface NewTransaction {
@@ -215,16 +216,25 @@ export async function listDayTotals(input: {
   )
 }
 
-/** Account of the most recently entered transaction: the default for the next one. */
-export async function getLastAccountId(): Promise<string | null> {
+export interface LastEntry {
+  account_id: string
+  occurred_on: string
+}
+
+/**
+ * Account and date of the most recently entered operation (balance corrections aside): the default
+ * account of the next one and the «Последняя» date chip.
+ */
+export async function getLastEntry(): Promise<LastEntry | null> {
   const { data, error } = await supabase
     .from('transactions')
-    .select('account_id')
+    .select('account_id, occurred_on')
+    .neq('kind', 'adjustment')
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
   if (error) throw new Error(error.message)
-  return data?.account_id ?? null
+  return data ?? null
 }
 
 // ---- Settings ----

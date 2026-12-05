@@ -1,24 +1,25 @@
 import { Delete, Trash2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { Account, DateRange, Transaction, TransactionKind } from '@/data/finance'
+import type { Account, Category, DateRange, Transaction, TransactionKind } from '@/data/finance'
 import { cn } from '@/lib/cn'
-import { addDays, formatDay, useToday } from '@/lib/dates'
+import { addDays, formatDay, formatShort, useToday } from '@/lib/dates'
 import {
   amountToInput,
   currencySymbol,
+  evaluateAmount,
   formatMoney,
-  parseAmount,
   partialAmountPattern,
 } from '@/lib/money'
 import { Button, Input } from '@/ui/controls'
 import { Sheet } from '@/ui/Sheet'
+import { CategoryIcon } from './categoryLook'
 import { DEFAULT_CURRENCY } from './parts'
 import {
   useAccounts,
   useCategories,
   useCreateTransaction,
   useDeleteTransaction,
-  useLastAccountId,
+  useLastEntry,
   useUpdateTransaction,
 } from './queries'
 
@@ -29,21 +30,97 @@ const KINDS: Array<{ value: EntryKind; label: string }> = [
   { value: 'income', label: 'Доход' },
   { value: 'transfer', label: 'Перевод' },
 ]
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫']
-
-/** Next value of an amount text after a key press; invalid presses leave it unchanged. */
-function typeKey(prev: string, key: string, currency: string): string {
-  if (key === '⌫') return prev.slice(0, -1)
-  let next: string
-  if (key === ',') next = prev === '' ? '0,' : prev.includes(',') ? prev : prev + ','
-  else next = prev === '0' ? key : prev + key
-  return partialAmountPattern(currency).test(next) ? next : prev
+// Calculator keypad: digits, a comma, + and −, = folds the sum, ⌫ erases one character.
+const KEYS = ['1', '2', '3', '⌫', '4', '5', '6', '+', '7', '8', '9', '−', ',', '0', '=']
+const OPERATORS = ['+', '−']
+const hasOperator = (text: string) => /[+−]/.test(text)
+const KEY_LABELS: Record<string, string> = {
+  '⌫': 'Стереть',
+  '+': 'Плюс',
+  '−': 'Минус',
+  '=': 'Посчитать',
 }
 
-const groupDigits = (text: string) => {
-  const [int = '', frac] = text.split(',')
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')
-  return frac === undefined ? grouped : `${grouped},${frac}`
+/** Next value of an amount expression after a key press; invalid presses leave it unchanged. */
+function typeKey(prev: string, key: string, currency: string): string {
+  if (key === '⌫') return prev.slice(0, -1)
+  if (key === '=') {
+    const value = evaluateAmount(prev, currency)
+    return value === null ? prev : amountToInput(value, currency)
+  }
+  if (OPERATORS.includes(key)) {
+    if (prev === '') return prev
+    return OPERATORS.includes(prev.slice(-1)) ? prev.slice(0, -1) + key : prev + key
+  }
+  // Digits and the comma go to the last term only; each term is a valid amount on its own.
+  const cut = Math.max(prev.lastIndexOf('+'), prev.lastIndexOf('−')) + 1
+  const head = prev.slice(0, cut)
+  const term = prev.slice(cut)
+  let next: string
+  if (key === ',') next = term === '' ? '0,' : term.includes(',') ? term : term + ','
+  else next = term === '0' ? key : term + key
+  return partialAmountPattern(currency).test(next) ? head + next : prev
+}
+
+const groupDigits = (text: string) =>
+  text
+    .split(/([+−])/)
+    .map((term) => {
+      if (OPERATORS.includes(term)) return `\u00a0${term}\u00a0`
+      const [int = '', frac] = term.split(',')
+      const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')
+      return frac === undefined ? grouped : `${grouped},${frac}`
+    })
+    .join('')
+
+/**
+ * Categories as a grid of colored icons. Many categories scroll sideways in up to three rows, so
+ * the keypad stays on screen. Tapping the picked one again clears it («Без категории»).
+ */
+function CategoryGrid(props: {
+  categories: Category[]
+  value: string | null
+  onChange: (id: string | null) => void
+}) {
+  if (props.categories.length === 0) {
+    return (
+      <span className="text-faint text-sm">Категорий нет, добавьте во вкладке «Категории»</span>
+    )
+  }
+  const rows = Math.min(3, Math.ceil(props.categories.length / 5))
+  return (
+    <div
+      className="-mx-1 grid auto-cols-[4.25rem] grid-flow-col gap-x-1 gap-y-1.5 overflow-x-auto px-1 pb-1"
+      style={{ gridTemplateRows: `repeat(${rows}, auto)` }}
+    >
+      {props.categories.map((c) => {
+        const picked = c.id === props.value
+        return (
+          <button
+            key={c.id}
+            type="button"
+            aria-pressed={picked}
+            onClick={() => props.onChange(picked ? null : c.id)}
+            className="flex flex-col items-center gap-1 rounded-md py-1"
+          >
+            <CategoryIcon
+              category={c}
+              size={38}
+              className={cn(picked && 'ring-accent ring-offset-surface ring-2 ring-offset-2')}
+            />
+            <span
+              className={cn(
+                'line-clamp-2 w-full text-center text-[11px] leading-tight',
+                picked ? 'text-fg font-medium' : 'text-muted',
+              )}
+            >
+              {c.name}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 /** Account chip text: the currency code is added for accounts not in the default currency. */
@@ -101,6 +178,8 @@ function AmountDisplay(props: {
   label?: string
   active: boolean
   income?: boolean
+  /** Value of the expression, shown under it while it contains + or −. */
+  result: number | null
   onClick?: () => void
 }) {
   return (
@@ -108,14 +187,14 @@ function AmountDisplay(props: {
       type="button"
       onClick={props.onClick}
       className={cn(
-        'flex w-full items-baseline justify-end gap-2 rounded-md px-1 text-right',
+        'flex w-full flex-wrap items-baseline justify-end gap-x-2 rounded-md px-1 text-right',
         props.onClick && props.active && 'bg-raised',
       )}
     >
       {props.label && <span className="text-faint mr-auto text-xs">{props.label}</span>}
       <span
         className={cn(
-          'font-semibold tabular-nums',
+          'min-w-0 font-semibold break-all tabular-nums',
           props.label ? 'text-3xl' : 'text-4xl',
           props.income && 'text-accent',
           props.text === '' && 'text-faint',
@@ -124,6 +203,13 @@ function AmountDisplay(props: {
         {groupDigits(props.text === '' ? '0' : props.text)}
       </span>
       <span className="text-muted text-2xl">{currencySymbol(props.currency)}</span>
+      {hasOperator(props.text) && (
+        <span className="text-muted basis-full text-sm tabular-nums">
+          {props.result === null
+            ? 'Сумма должна быть больше нуля'
+            : `= ${formatMoney(props.result, props.currency)}`}
+        </span>
+      )}
     </button>
   )
 }
@@ -143,7 +229,7 @@ function TransactionForm(props: {
   const today = useToday()
   const accounts = useAccounts().data ?? []
   const categories = useCategories().data ?? []
-  const lastAccountId = useLastAccountId().data ?? null
+  const lastEntry = useLastEntry().data ?? null
   const create = useCreateTransaction(range)
   const update = useUpdateTransaction(range)
   const remove = useDeleteTransaction(range)
@@ -157,7 +243,7 @@ function TransactionForm(props: {
   const [accountId, setAccountId] = useState(
     transaction?.account_id ??
       active.find((a) => a.id === props.preferredAccountId)?.id ??
-      active.find((a) => a.id === lastAccountId)?.id ??
+      active.find((a) => a.id === lastEntry?.account_id)?.id ??
       active[0]?.id ??
       '',
   )
@@ -195,8 +281,9 @@ function TransactionForm(props: {
   const twoAmounts = isTransfer && toAccount !== undefined && toCurrency !== currency
   const typing: 'from' | 'to' = twoAmounts ? field : 'from'
 
-  const parsed = parseAmount(amount, currency)
-  const parsedTo = twoAmounts ? parseAmount(toAmount, toCurrency) : parsed
+  const parsed = evaluateAmount(amount, currency)
+  const parsedToRaw = evaluateAmount(toAmount, toCurrency)
+  const parsedTo = twoAmounts ? parsedToRaw : parsed
   const valid =
     parsed !== null &&
     account !== undefined &&
@@ -231,7 +318,14 @@ function TransactionForm(props: {
       if (event.key === 'Enter') submit()
       return
     }
-    const key = event.key === '.' ? ',' : event.key === 'Backspace' ? '⌫' : event.key
+    const key =
+      event.key === '.'
+        ? ','
+        : event.key === 'Backspace'
+          ? '⌫'
+          : event.key === '-'
+            ? '−'
+            : event.key
     if (KEYS.includes(key)) {
       event.preventDefault()
       press(key)
@@ -246,6 +340,11 @@ function TransactionForm(props: {
     { label: 'Вчера', value: addDays(today, -1) },
     { label: 'Позавчера', value: addDays(today, -2) },
   ]
+  // «Последняя»: the date of the last entered operation, for a batch of entries on one past day.
+  const lastDate = lastEntry?.occurred_on
+  if (lastDate && lastDate < addDays(today, -2)) {
+    dateChips.push({ label: `Последняя, ${formatShort(lastDate)}`, value: lastDate })
+  }
 
   return (
     <div className="flex flex-col gap-3" onKeyDown={onKeyDown}>
@@ -275,6 +374,7 @@ function TransactionForm(props: {
           <AmountDisplay
             label="Списано"
             text={amount}
+            result={parsed}
             currency={currency}
             active={typing === 'from'}
             onClick={() => setField('from')}
@@ -282,13 +382,20 @@ function TransactionForm(props: {
           <AmountDisplay
             label="Зачислено"
             text={toAmount}
+            result={parsedToRaw}
             currency={toCurrency}
             active={typing === 'to'}
             onClick={() => setField('to')}
           />
         </div>
       ) : (
-        <AmountDisplay text={amount} currency={currency} active income={kind === 'income'} />
+        <AmountDisplay
+          text={amount}
+          result={parsed}
+          currency={currency}
+          active
+          income={kind === 'income'}
+        />
       )}
 
       {isTransfer ? (
@@ -308,22 +415,7 @@ function TransactionForm(props: {
         </>
       ) : (
         <>
-          <div className="flex flex-wrap gap-1.5">
-            {kindCategories.map((c) => (
-              <Chip
-                key={c.id}
-                active={c.id === categoryId}
-                onClick={() => setCategoryId(c.id === categoryId ? null : c.id)}
-              >
-                {c.icon ? `${c.icon} ${c.name}` : c.name}
-              </Chip>
-            ))}
-            {kindCategories.length === 0 && (
-              <span className="text-faint text-sm">
-                Категорий нет, добавьте во вкладке «Категории»
-              </span>
-            )}
-          </div>
+          <CategoryGrid categories={kindCategories} value={categoryId} onChange={setCategoryId} />
           <AccountRow
             label="Счёт"
             accounts={fromAccounts}
@@ -357,14 +449,18 @@ function TransactionForm(props: {
         onChange={(e) => setComment(e.target.value)}
       />
 
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-4 gap-1.5">
         {KEYS.map((key) => (
           <button
             key={key}
             type="button"
-            aria-label={key === '⌫' ? 'Стереть' : key}
+            aria-label={KEY_LABELS[key] ?? key}
             onClick={() => press(key)}
-            className="bg-raised active:bg-line flex h-12 items-center justify-center rounded-md text-xl font-medium select-none"
+            className={cn(
+              'active:bg-line flex h-12 items-center justify-center rounded-md text-xl font-medium select-none',
+              key === '=' && 'col-span-2',
+              /[0-9,]/.test(key) ? 'bg-raised' : 'bg-raised/60 text-muted',
+            )}
           >
             {key === '⌫' ? <Delete size={22} /> : key}
           </button>

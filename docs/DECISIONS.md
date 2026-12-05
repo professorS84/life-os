@@ -107,3 +107,7 @@ One line each. Append, do not rewrite history.
 - One account picked: its operations plus transfers on both sides (−amount leaving, +to_amount arriving); day totals come from `finance_day_totals(from, to, account)` in SQL. A currency picked: rows in that currency or arriving in it; day totals are the SQL rows of that currency.
 - `finance_day_totals` now returns expense and income rows only (days with only transfers or adjustments give no row).
 - A new operation defaults to the picked account, then the last used one.
+- Slice 1.1b: category look = a curated lucide icon key in `categories.icon` (45 icons, `categoryLook.tsx`) and a palette key in `categories.color` (12 CSS tokens `--cat-*`, light and dark); no new columns, no emoji picker. Old emoji values still render.
+- Category grid in the add sheet scrolls sideways in up to three rows so the keypad never leaves the screen; tapping the picked category clears it.
+- Keypad calculator: only `+` and `−` (no × ÷), `=` folds the sum; each term is parsed as an exact amount, the stored value is the integer sum, which must be positive.
+- «Последняя» date chip = date of the last entered operation (by `created_at`, corrections excluded), shown only when older than «Позавчера».

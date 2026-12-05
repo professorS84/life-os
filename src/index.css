@@ -41,6 +41,20 @@
   --p2: #e08a1e;
   --p3: #3b7fd6;
   --p4: #9c9da1;
+  /* Category palette: keys stored in categories.color, read by CategoryIcon. */
+  --cat-fg: #ffffff;
+  --cat-red: #e5484d;
+  --cat-orange: #f06c1f;
+  --cat-amber: #d99a1e;
+  --cat-lime: #6aa632;
+  --cat-green: #2f9e66;
+  --cat-teal: #129e8e;
+  --cat-cyan: #0a8fb0;
+  --cat-blue: #3e63dd;
+  --cat-violet: #7656d0;
+  --cat-pink: #d6409f;
+  --cat-brown: #9a7050;
+  --cat-gray: #84868f;
 }
 
 .dark {
@@ -59,6 +73,19 @@
   --p2: #f0a04b;
   --p3: #6aa5f0;
   --p4: #6b6d74;
+  --cat-fg: #ffffff;
+  --cat-red: #d9534f;
+  --cat-orange: #e07a35;
+  --cat-amber: #c99430;
+  --cat-lime: #6f9e3d;
+  --cat-green: #3a9a6a;
+  --cat-teal: #23998b;
+  --cat-cyan: #2a8eaa;
+  --cat-blue: #5578de;
+  --cat-violet: #8068d4;
+  --cat-pink: #cc5aa2;
+  --cat-brown: #9a7658;
+  --cat-gray: #6f727b;
 }
 
 /*

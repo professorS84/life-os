@@ -1,10 +1,12 @@
-import { Archive, ArchiveRestore, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Category, CategoryKind, CategoryPatch } from '@/data/finance'
+import { cn } from '@/lib/cn'
 import { toast } from '@/lib/toast'
 import { Button, Input } from '@/ui/controls'
 import { Page } from '@/ui/Page'
 import { Sheet } from '@/ui/Sheet'
+import { CATEGORY_COLORS, CATEGORY_ICONS, CategoryIcon, categoryColor } from './categoryLook'
 import { QueriesGate } from './parts'
 import {
   useCategories,
@@ -14,12 +16,27 @@ import {
   useUpdateCategory,
 } from './queries'
 
+const COLOR_NAMES: Record<(typeof CATEGORY_COLORS)[number], string> = {
+  red: 'Красный',
+  orange: 'Оранжевый',
+  amber: 'Янтарный',
+  lime: 'Салатовый',
+  green: 'Зелёный',
+  teal: 'Бирюзовый',
+  cyan: 'Голубой',
+  blue: 'Синий',
+  violet: 'Фиолетовый',
+  pink: 'Розовый',
+  brown: 'Коричневый',
+  gray: 'Серый',
+}
+
 const SECTIONS: Array<{ kind: CategoryKind; title: string }> = [
   { kind: 'expense', title: 'Расходы' },
   { kind: 'income', title: 'Доходы' },
 ]
 
-/** Expense and income categories: add, rename, emoji, archive (no hard delete: history keeps them). */
+/** Expense and income categories: add, rename, icon and color, archive or delete when unused. */
 export function CategoriesPage() {
   const categories = useCategories()
   const [openId, setOpenId] = useState<string | null>(null)
@@ -79,7 +96,7 @@ function CategoryRow(props: { category: Category; onOpen: (id: string) => void }
         onClick={() => props.onOpen(c.id)}
         className="flex w-full items-center gap-2 px-3 py-2.5 text-left"
       >
-        <span className="w-6 text-center">{c.icon ?? ''}</span>
+        <CategoryIcon category={c} size={30} />
         <span className="flex-1 truncate">{c.name}</span>
         {c.archived && (
           <span className="text-faint text-xs">{c.kind === 'expense' ? 'расход' : 'доход'}</span>
@@ -105,6 +122,7 @@ function AddCategory(props: { kind: CategoryKind; all: Category[] }) {
           kind: props.kind,
           name: trimmed,
           icon: null,
+          color: null,
           sort:
             Math.max(0, ...props.all.filter((c) => c.kind === props.kind).map((c) => c.sort)) + 1,
         })
@@ -133,7 +151,7 @@ function CategorySheet(props: { id: string | null; onClose: () => void }) {
   )
 }
 
-/** No Save button: name and emoji commit on blur, archive writes at once. */
+/** No Save button: the name commits on blur; icon, color and archive write at once. */
 function CategoryForm({ category, onClose }: { category: Category; onClose: () => void }) {
   const update = useUpdateCategory()
   const remove = useDeleteCategory()
@@ -171,18 +189,8 @@ function CategoryForm({ category, onClose }: { category: Category; onClose: () =
       <div className="text-muted text-xs">
         {category.kind === 'expense' ? 'Категория расходов' : 'Категория доходов'}
       </div>
-      <div className="flex gap-2">
-        <Input
-          defaultValue={category.icon ?? ''}
-          aria-label="Эмодзи"
-          placeholder="🙂"
-          maxLength={8}
-          className="w-16 text-center"
-          onBlur={(e) => {
-            const icon = e.target.value.trim() || null
-            if (icon !== category.icon) save({ icon })
-          }}
-        />
+      <div className="flex items-center gap-2">
+        <CategoryIcon category={category} size={40} />
         <Input
           defaultValue={category.name}
           aria-label="Название"
@@ -192,6 +200,40 @@ function CategoryForm({ category, onClose }: { category: Category; onClose: () =
             if (name && name !== category.name) save({ name })
           }}
         />
+      </div>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Цвет">
+        {CATEGORY_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            role="radio"
+            aria-checked={category.color === color}
+            aria-label={COLOR_NAMES[color]}
+            onClick={() => save({ color })}
+            className="flex size-8 items-center justify-center rounded-full"
+            style={{ backgroundColor: categoryColor(color), color: 'var(--cat-fg)' }}
+          >
+            {category.color === color && <Check size={16} />}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-8 gap-1" role="radiogroup" aria-label="Иконка">
+        {Object.entries(CATEGORY_ICONS).map(([key, Icon]) => (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={category.icon === key}
+            aria-label={key}
+            onClick={() => save({ icon: key })}
+            className={cn(
+              'flex aspect-square items-center justify-center rounded-md',
+              category.icon === key ? 'bg-accent/15 text-fg ring-accent ring-1' : 'text-muted',
+            )}
+          >
+            <Icon size={20} />
+          </button>
+        ))}
       </div>
       <div className="flex justify-between pt-1">
         <div className="flex gap-1">

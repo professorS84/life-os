@@ -1,13 +1,20 @@
 # Handoff
 
-Updated: 2026-12-05, after finance slice 1.1a (see "Finance slice 1.1a"). Original build: 2026-11-16 (milestones M1 to M6).
+Updated: 2026-12-05, after finance stage A (account picker, slice 1.1b). Original build: 2026-11-16 (milestones M1 to M6).
+
+## Где остановились и что дальше
+
+- **Сделано 2026-12-05, этап A**: тестовые финансовые данные удалены из боевой базы (категории и другие модули не тронуты); на «Операциях» выбор «Итого ▾» (итог по валютам, «Итого в XXX», каждый счёт с остатком, выбор запоминается на устройстве); срез 1.1b: сетка категорий с цветными иконками, калькулятор «+/−» на клавиатуре, чип «Последняя» (дата последней введённой операции).
+- **Сейчас**: этап B, push-напоминания по задачам (Web Push, Edge Function, pg_cron). После него остановка и проверка на телефоне.
+- **Очередь** (подробно в `docs/ROADMAP.md`, раздел «Очередь»): финансы срез 2 «Обзор» (только после слова владельца), срез 3 регулярные платежи, календарь, отчёты, теги, объединение категорий, автобэкапы, Telegram как резерв для напоминаний.
+- **Перед любой миграцией**: напомнить владельцу сделать экспорт («Ещё» → «Экспорт») и дождаться подтверждения.
 
 ## State
 
 - `npm run lint && npm run build`: green.
 - Supabase project `life-os` (ref `pqhadixylpcyuftnnczg`, eu-central-1): versions equal the file names in `supabase/migrations/`.
 - Git: `main`, remote `origin` = public GitHub repo `professorS84/life-os` (Pages deploy). Nothing from `private/` or `.env*` is tracked (`.env.example` only).
-- Supabase: 12 migrations applied (last: `20261205133029_finance_adjust_multicurrency`). `rls_check.sql` and `finance_check.sql` passed after it.
+- Supabase: 13 migrations applied (last: `20261205185207_finance_day_totals_account`). `finance_check.sql` passed after it.
 
 ## Done
 
@@ -157,3 +164,20 @@ The owner checked slice 1 against the old finance app (screenshots, not in the r
 - Not run in a browser (same reasons as slice 1). Lint, typecheck, build and SQL checks are green.
 - To check on the iPhone: create a USD (or other) account with the search; a transfer RUB → USD with two amounts; «Изменить остаток» on a card (the list shows the correction, the day total does not change); delete an account / category with and without operations; the sheet still fits the screen with two amount rows.
 
+
+## Finance stage A (2026-12-05)
+
+- **Test data removed**: the owner's test finance rows were deleted from production in one transaction (accounts 2 → 0, operations 5 → 0 incl. 1 adjustment and 1 transfer, recurring payments 0); categories 24, tasks 39, habits 19, reminders 3 unchanged.
+- **Account picker** on «Операции»: the balance card is a button «Итого ▾» opening a list: «Итого» (one line per currency, no conversion), «Итого в XXX» for each currency when there are several, then every active account with its balance («не в итоге» marked). One account picked: its balance, its operations and transfers on both sides (−leaving / +arriving), day totals from `finance_day_totals(from, to, account)` (migration `finance_day_totals_account`). A currency picked: that currency's total and rows. The choice is stored per device (localStorage `finance.view`); a new operation defaults to the picked account. The eye button still hides balances.
+- **Slice 1.1b**:
+  - category grid in the add sheet: colored circles with icons and names, up to three rows scrolling sideways, tap again to clear; operation rows and the Categories screen show the same icons;
+  - category sheet: 12-color palette (CSS tokens `--cat-*` in `index.css`, key in `categories.color`) and 45 curated lucide icons (key in `categories.icon`; an old emoji still renders; no icon = first letter);
+  - keypad is a calculator: `+`, `−`, `=`; the sum is shown under the amount and saved as the result (`evaluateAmount` in `money.ts`, integer minor units per term, result must be > 0);
+  - date chip «Последняя, D мес.» = date of the last entered operation (not a correction), shown when it is older than «Позавчера».
+- **Owner's categories** got icons and colors by meaning straight in production (data only, names not in the repo).
+- **Checks**: migration dry-run with day-total asserts inside BEGIN/ROLLBACK, then applied; `finance_check.sql` extended (per-account day totals). `evaluateAmount` checked with a throwaway Node script (RUB, JPY, trailing operator, zero / negative result).
+
+### Not verified
+
+- Not run in a browser (the preview refuses localhost; screens need the owner's sign-in). Lint, typecheck, build and SQL checks are green.
+- To check on the iPhone: «Итого ▾» → pick an account, then «Итого», then a currency (with two currencies); the picked account survives closing the app; transfers show on both accounts; the category grid scrolls sideways and the keypad stays on screen; `150 + 30 − 20` → «= 160 ₽», «Добавить» writes 160; «Последняя» appears after entering an operation dated several days ago.
