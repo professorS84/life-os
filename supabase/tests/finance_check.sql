@@ -72,6 +72,13 @@ begin
   assert e = 250 and i = 0, format('29 Nov: expected 250 / 0, got %s / %s', e, i);
   select count(*) into n from public.finance_day_totals(date '2026-11-30', date '2026-11-30');
   assert n = 0, 'empty range must return no rows, got ' || n;
+  -- One account: only its own expense and income; days with only transfers give no row.
+  select count(*), sum(expense), sum(income) into n, e, i from public.finance_day_totals(date '2026-11-01', date '2026-12-01', v_card);
+  assert n = 1 and e = 1500 and i = 50000, format('card days: expected 1 day 1500 / 50000, got %s days %s / %s', n, e, i);
+  select count(*), sum(expense) into n, e from public.finance_day_totals(date '2026-11-01', date '2026-12-01', v_cash);
+  assert n = 1 and e = 250, format('cash days: expected 1 day 250, got %s days %s', n, e);
+  select count(*) into n from public.finance_day_totals(date '2026-11-01', date '2026-12-01', v_savings);
+  assert n = 0, 'savings has only an incoming transfer, expected no rows, got ' || n;
 
   -- The integrity trigger rejects rows that do not fit their account or category.
   begin

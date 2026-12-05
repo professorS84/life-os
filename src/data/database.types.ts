@@ -1159,7 +1159,7 @@ export type Database = {
         Returns: number
       }
       finance_day_totals: {
-        Args: { p_from: string; p_to: string }
+        Args: { p_account_id?: string; p_from: string; p_to: string }
         Returns: {
           currency: string
           day: string
